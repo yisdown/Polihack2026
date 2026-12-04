@@ -13,7 +13,7 @@ def _associated(first, second):
     fx, fy = (first[0] + first[2]) / 2, (first[1] + first[3]) / 2
     sx, sy = (second[0] + second[2]) / 2, (second[1] + second[3]) / 2
     size = max(first[2] - first[0], first[3] - first[1], 1)
-    return hypot(fx - sx, fy - sy) <= size * 0.75
+    return hypot(fx - sx, fy - sy) <= size * 2.0
 
 
 class BallTracker:

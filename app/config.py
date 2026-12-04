@@ -15,9 +15,9 @@ def _number(name: str, default: float) -> float:
 @dataclass(frozen=True)
 class Config:
     app_name: str = "BlindKick AI"
-    confidence_threshold: float = _number("BLINDKICK_ACQUIRE_CONFIDENCE", 0.45)
+    confidence_threshold: float = _number("BLINDKICK_ACQUIRE_CONFIDENCE", 0.40)
     retention_confidence_threshold: float = _number("BLINDKICK_RETAIN_CONFIDENCE", 0.25)
-    target_acquisition_frames: int = _integer("BLINDKICK_ACQUISITION_FRAMES", 2)
+    target_acquisition_frames: int = _integer("BLINDKICK_ACQUISITION_FRAMES", 1)
     alignment_stable_ms: int = _integer("BLINDKICK_ALIGNMENT_MS", 300)
     bbox_smoothing_alpha: float = 0.45
     direction_threshold: float = 0.15

@@ -1,4 +1,5 @@
 from app.vision.ball_detector import BallCandidate
+from app.config import Config
 from app.vision.rate_limit import FrameRateLimiter
 from app.vision.tracker import BallTracker
 
@@ -17,7 +18,7 @@ def test_monotonic_rate_limit_and_retry():
 
 
 def test_confidence_hysteresis_missed_frame_and_genuine_loss():
-    tracker = BallTracker()
+    tracker = BallTracker(Config(target_acquisition_frames=2))
     assert tracker.update([ball(confidence=.3)], 100, 0)["target"] is None
     assert tracker.update([ball()], 100, 125)["status"] == "searching"
     acquired = tracker.update([ball()], 100, 250)
@@ -41,7 +42,7 @@ def test_confidence_hysteresis_missed_frame_and_genuine_loss():
 
 
 def test_alignment_requires_stable_time_and_fresh_detection():
-    tracker = BallTracker()
+    tracker = BallTracker(Config(target_acquisition_frames=2))
     centered = ball(x1=40)
     tracker.update([centered], 100, 0)
     assert tracker.update([centered], 100, 125)["status"] == "tracking"
@@ -52,7 +53,7 @@ def test_alignment_requires_stable_time_and_fresh_detection():
 
 
 def test_direction_and_target_identity_with_multiple_candidates():
-    tracker = BallTracker()
+    tracker = BallTracker(Config(target_acquisition_frames=2))
     left = ball(10, .7)
     right = ball(70, .95)
     tracker.update([left], 100, 0)
@@ -68,9 +69,25 @@ def test_direction_and_target_identity_with_multiple_candidates():
 
 
 def test_acquisition_survives_one_miss_and_lower_second_confidence():
-    tracker = BallTracker()
+    tracker = BallTracker(Config(target_acquisition_frames=2))
     assert tracker.update([ball(confidence=.52)], 100, 0)["target"] is None
     assert tracker.update([], 100, 125)["status"] == "searching"
     result = tracker.update([ball(x1=12, confidence=.31)], 100, 250)
     assert result["target"]["id"] == 1
     assert result["target"]["confidence"] == .31
+
+
+def test_default_acquires_single_52_percent_detection_and_follows_movement():
+    tracker = BallTracker()
+    first = tracker.update([ball(x1=10, confidence=.52)], 100, 0)
+    assert first["target"]["id"] == 1
+    assert first["target"]["direction"] == "left"
+    moved = tracker.update([ball(x1=40, confidence=.3)], 100, 125)
+    assert moved["target"]["id"] == 1
+    assert moved["target"]["confidence"] == .3
+
+
+def test_default_acquisition_boundary():
+    tracker = BallTracker()
+    assert tracker.update([ball(confidence=.399)], 100, 0)["target"] is None
+    assert tracker.update([ball(confidence=.405)], 100, 125)["target"] is not None

@@ -69,4 +69,5 @@ test('frontend clears direction when messages become stale',async()=>{
   assert.equal(document.querySelector('#live-direction').textContent,'—');
   assert.equal(live.losses,0);
   live.stop();
+  assert.equal(document.querySelector('#live-candidate').textContent,'—');
 });

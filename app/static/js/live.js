@@ -74,13 +74,14 @@ export class LiveAssistant {
         this.processRate.mark(now);
         $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
         $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
+        $('#live-candidate').textContent=result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None';
         if(elapsed>this.staleMs){
           this.dropped++;
           this.clearTarget();this.status('SEARCHING','Vision response became stale; current direction withheld.');
           this.addDebug(`frame ${id}: stale response ${Math.round(elapsed)} ms`);
         } else {
           this.render(result,frame,elapsed);
-          this.addDebug(`frame ${id}: ${result.status}, candidates ${result.candidate_count}, confidence ${result.target?.confidence??result.candidate_confidence??'—'}, age ${result.detection_age_ms??'—'} ms`);
+          this.addDebug(`frame ${id}: ${result.status}, candidates ${result.candidate_count}, max confidence ${result.max_candidate_confidence??'—'}, tracked confidence ${result.target?.confidence??'—'}, age ${result.detection_age_ms??'—'} ms`);
         }
         this.updateMetrics();
       }
@@ -120,7 +121,7 @@ export class LiveAssistant {
     const run=this.runId;
     this.staleTimer=setTimeout(()=>{
       if(this.running&&this.runId===run){
-        this.clearTarget();$('#live-age').textContent=`≥${this.staleMs} ms`;
+        this.clearTarget();$('#live-candidate').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
         this.status('SEARCHING','Latest detection is stale; current direction withheld.');
       }
     },Math.max(0,this.staleMs-ageMs));
@@ -158,5 +159,6 @@ export class LiveAssistant {
     clearTimeout(this.staleTimer);this.staleTimer=null;
     this.socket?.close();this.socket=null;this.camera?.stop();this.camera=null;
     this.inFlightRun=null;this.clearTarget();this.status(state,message);
+    $('#live-candidate').textContent='—';$('#live-age').textContent='—';
   }
 }

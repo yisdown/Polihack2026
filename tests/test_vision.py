@@ -56,10 +56,11 @@ def test_sports_ball_mapping_and_processing():
     detector = BallDetector(Model())
     processor = VisionProcessor(detector)
     first = processor.process(decode_frame(jpeg_payload()))
-    assert first["target"] is None
+    assert first["target"]["type"] == "ball"
     result = processor.process(decode_frame(jpeg_payload(frame_id=2)))
     assert result["target"]["bbox"] == [10, 10, 30, 30]
     assert result["target"]["direction"] == "left"
+    assert result["max_candidate_confidence"] == .9
     assert result["processing_ms"] >= 0
 
 
@@ -77,7 +78,7 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
                 socket.send_json(jpeg_payload())
                 result = socket.receive_json()
                 assert result["frame_id"] == 1
-                assert result["status"] == "searching"
+                assert result["target"]["type"] == "ball"
                 socket.send_json(jpeg_payload())
                 assert socket.receive_json()["status"] == "dropped"
                 socket.send_json(jpeg_payload(frame_id=2))

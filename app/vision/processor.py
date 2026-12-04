@@ -18,4 +18,5 @@ class VisionProcessor:
         return {"frame_id": frame.frame_id, "mode": "ball", **result,
                 "frame_width": frame.width, "frame_height": frame.height,
                 "processing_ms": round((perf_counter() - started) * 1000, 1),
-                "candidate_count": len(candidates)}
+                "candidate_count": len(candidates),
+                "max_candidate_confidence": round(max((item.confidence for item in candidates), default=0.0), 4)}
