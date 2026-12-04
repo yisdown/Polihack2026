@@ -17,6 +17,22 @@ MODEL_ID = "ball_detection-e6g8x-rd4cj/2"
 BALL_CLASS = "soccerball"
 
 
+def _safe_load_error(error: Exception) -> str:
+    """Report a useful failure category without echoing SDK error text or keys."""
+    kind = type(error).__name__
+    if kind in {"RoboflowAPIForbiddenError", "RoboflowAPINotAuthorizedError"}:
+        return "Roboflow denied model access; check the private API key and workspace permissions"
+    if kind in {"RoboflowAPINotNotFoundError", "InvalidModelIDError", "ModelNotRecognisedError"}:
+        return "Roboflow model ID was not found or is unavailable to this key"
+    if kind in {"RoboflowAPIConnectionError", "RoboflowAPITimeoutError", "ConnectionError", "TimeoutError"}:
+        return "Could not reach Roboflow to download model metadata or weights"
+    if kind == "ModelDeploymentNotSupportedError":
+        return "This Roboflow model cannot be loaded by local Inference"
+    if kind in {"ModelArtefactError", "OSError", "PermissionError"}:
+        return "Roboflow model files could not be downloaded or opened locally"
+    return f"Roboflow model load failed ({kind}); report this error type"
+
+
 def _field(value: object, name: str):
     return value.get(name) if isinstance(value, Mapping) else getattr(value, name, None)
 
@@ -74,4 +90,4 @@ def load_roboflow_detector(api_key: str, model_id: str = MODEL_ID) -> RoboflowBa
         return RoboflowBallDetector(get_model(model_id=model_id, api_key=api_key))
     except Exception as error:
         # Do not put a possible API key from an SDK exception into /api/health.
-        raise RuntimeError("Roboflow model could not load; check the key and network") from error
+        raise RuntimeError(_safe_load_error(error)) from None

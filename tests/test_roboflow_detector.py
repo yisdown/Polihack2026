@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Config
 from app.main import app, load_detector
-from app.vision.roboflow_detector import RoboflowBallDetector, load_roboflow_detector
+from app.vision.roboflow_detector import RoboflowBallDetector, _safe_load_error, load_roboflow_detector
 
 
 class FakeModel:
@@ -57,6 +57,13 @@ def test_model_load_error_does_not_expose_private_key():
         with pytest.raises(RuntimeError) as error:
             load_roboflow_detector("fake-test-key")
     assert "fake-test-key" not in str(error.value)
+
+
+def test_model_load_error_identifies_access_denial_without_sdk_text():
+    denied = type("RoboflowAPIForbiddenError", (Exception,), {})
+    message = _safe_load_error(denied("invalid-test-key was denied"))
+    assert "denied model access" in message
+    assert "invalid-test-key" not in message
 
 
 def test_roboflow_detector_reaches_live_websocket_without_exposing_key():
