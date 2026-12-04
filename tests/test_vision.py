@@ -1,0 +1,76 @@
+import base64
+from unittest.mock import patch
+
+import cv2
+import numpy as np
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.vision.ball_detector import BallCandidate, BallDetector, choose_candidate
+from app.vision.frames import FrameError, decode_frame
+from app.vision.processor import VisionProcessor
+
+
+def jpeg_payload(frame_id=1, width=100, height=80):
+    image = np.zeros((height, width, 3), dtype=np.uint8)
+    _, encoded = cv2.imencode(".jpg", image)
+    return {"frame_id": frame_id, "mode": "ball",
+            "image": base64.b64encode(encoded).decode("ascii")}
+
+
+def test_invalid_frames():
+    good = jpeg_payload()
+    assert decode_frame(good).width == 100
+    for bad in [{}, {**good, "frame_id": True}, {**good, "mode": "goal"},
+                {**good, "image": "!!!"}, jpeg_payload(width=1290)]:
+        try:
+            decode_frame(bad)
+            assert False, "Expected FrameError"
+        except FrameError:
+            pass
+
+
+def test_candidate_prefers_tracked_ball_then_confidence():
+    near = BallCandidate((10, 10, 30, 30), .6)
+    far = BallCandidate((70, 10, 90, 30), .95)
+    assert choose_candidate([near, far]) == far
+    assert choose_candidate([near, far], (11, 11, 31, 31)) == near
+
+
+def test_sports_ball_mapping_and_processing():
+    class Box:
+        conf = [.9]
+        xyxy = [[10, 10, 30, 30]]
+
+    class Result:
+        boxes = [Box()]
+
+    class Model:
+        names = {0: "person", 32: "sports ball"}
+
+        def predict(self, image, **kwargs):
+            assert kwargs["classes"] == [32]
+            return [Result()]
+
+    detector = BallDetector(Model())
+    result = VisionProcessor(detector).process(decode_frame(jpeg_payload()))
+    assert result["target"]["bbox"] == [10, 10, 30, 30]
+    assert result["target"]["direction"] == "left"
+    assert result["processing_ms"] >= 0
+
+
+def test_websocket_rejects_bad_frame_and_accepts_good_one():
+    class FakeDetector:
+        def candidates(self, image):
+            return [BallCandidate((10, 10, 30, 30), .9)]
+
+    with patch("app.main.load_detector", return_value=FakeDetector()):
+        with TestClient(app) as client:
+            assert client.get("/api/health").json()["live_vision"] is True
+            with client.websocket_connect("/ws/vision") as socket:
+                socket.send_text("not-json")
+                assert "error" in socket.receive_json()
+                socket.send_json(jpeg_payload())
+                result = socket.receive_json()
+                assert result["frame_id"] == 1
+                assert result["target"]["type"] == "ball"

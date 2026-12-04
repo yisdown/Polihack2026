@@ -1,0 +1,25 @@
+# BlindKick AI roadmap
+
+- [x] Milestone 1: repository layout, configuration, documentation, FastAPI skeleton.
+- [ ] Milestone 2: camera-free simulator, direction logic, stereo audio controls, automated tests implemented; manual headphone routing check pending.
+- [ ] Milestone 3: webcam JPEG capture, WebSocket transport, local YOLO11 Nano detection implemented and synthetic frames verified; manual camera check pending.
+- [ ] Milestone 4: tracking, temporal safety states, live audio integration.
+- [ ] Milestone 5: ArUco marker generation, goal detection, aim assistance.
+- [ ] Milestone 6: supervised training state machine, accessible coach controls.
+- [ ] Milestone 7: SQLite sessions and measured analytics.
+- [ ] Milestone 8: trusted local HTTPS and iPhone Safari verification.
+- [ ] Milestone 9: integration, performance, accessibility, and device testing.
+- [ ] Milestone 10: hackathon demonstration and technical presentation.
+
+## Milestone 2 acceptance
+
+- Simulator runs without camera, model, or server once the static page is loaded.
+- Left, center, and right cues can be tested after a user starts audio.
+- Missing, low-confidence, and stale targets produce no directional guidance.
+- Simulation is unmistakably labeled and never recorded as live detection.
+
+## Milestone 3 acceptance
+
+- Python tests and JavaScript tests pass.
+- Real YOLO11 Nano weights load locally and process a synthetic JPEG through the WebSocket.
+- Laptop webcam permission, preview, and bounding boxes need manual verification with a physical sports ball.

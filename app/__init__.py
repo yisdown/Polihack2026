@@ -1,0 +1,1 @@
+"""BlindKick AI application."""

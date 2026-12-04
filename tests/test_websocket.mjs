@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {VisionSocket} from '../app/static/js/websocket.js';
+
+globalThis.location={protocol:'http:',host:'localhost:8000'};
+
+class FakeWebSocket {
+  static OPEN=1;
+  constructor(url) {this.url=url;this.readyState=1;queueMicrotask(()=>this.onopen?.());}
+  send(message) {this.sent=JSON.parse(message);}
+  close() {this.readyState=3;this.onclose?.();}
+  reply(data) {this.onmessage?.({data:JSON.stringify(data)});}
+}
+globalThis.WebSocket=FakeWebSocket;
+
+test('one frame in flight and stale IDs are ignored',async()=>{
+  const client=new VisionSocket();await client.connect();
+  const first=client.send(4,'jpeg');
+  await assert.rejects(client.send(5,'jpeg'),/already in flight/);
+  client.socket.reply({frame_id:3,target:null});
+  assert.equal(client.pending.id,4);
+  client.socket.reply({frame_id:4,target:null});
+  assert.equal((await first).frame_id,4);
+  client.close();
+});
+
+test('disconnect rejects the outstanding frame',async()=>{
+  const client=new VisionSocket();await client.connect();
+  const pending=client.send(1,'jpeg');
+  client.socket.close();
+  await assert.rejects(pending,/connection lost/);
+});

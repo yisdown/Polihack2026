@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07100c">
+  <title>BlindKick AI — supervised training assistant</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to controls</a>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◉</span><span>BLINDKICK <strong>AI</strong></span></div>
+    <span class="badge">EXPERIMENTAL MVP</span>
+  </header>
+  <main id="main">
+    <section class="hero">
+      <div><p class="eyebrow">ASSISTIVE FOOTBALL TRAINING</p><h1>Hear the direction.<br><em>Own the moment.</em></h1><p class="intro">Explore stereo guidance in the simulator, or detect a sports ball with the laptop camera. Live detection currently shows visual results only.</p></div>
+      <div class="notice" role="note"><strong>Supervised use only</strong><p>This is an experimental training assistant. It does not detect obstacles, guide movement, or confirm body alignment. Train with a human guide or coach.</p></div>
+    </section>
+    <nav class="tabs" aria-label="Application views">
+      <button class="tab active" data-view="simulator" aria-current="page">Simulation</button>
+      <button class="tab" data-view="live">Live assistant</button>
+      <button class="tab" data-view="coach">Coach</button>
+      <button class="tab" data-view="analytics">Analytics</button>
+      <button class="tab" data-view="settings">Settings</button>
+    </nav>
+    <section id="simulator" class="view" aria-labelledby="sim-title">
+      <div class="section-heading"><div><p class="eyebrow">CAMERA-FREE FALLBACK</p><h2 id="sim-title">Simulation mode</h2></div><span class="simulation-tag">SIMULATED DATA</span></div>
+      <div class="grid">
+        <div class="card field-card">
+          <div class="card-title"><h3>Training field</h3><span id="status-pill" class="status-pill">PAUSED</span></div>
+          <div class="field-wrap"><canvas id="field" width="800" height="450" role="img" aria-label="Simulated field with ball and goal positions"></canvas><span class="field-label">SIMULATED VIEW — NO CAMERA</span></div>
+          <div class="readout-grid">
+            <div><span class="label">Target</span><strong id="target-readout">None</strong></div>
+            <div><span class="label">Direction</span><strong id="direction-readout">—</strong></div>
+            <div><span class="label">Confidence</span><strong id="confidence-readout">—</strong></div>
+            <div><span class="label">Audio</span><strong id="audio-readout">Off</strong></div>
+          </div>
+          <p id="status-message" class="status-message" role="status" aria-live="polite">Start assistance to explore simulated guidance.</p>
+        </div>
+        <div class="card controls-card">
+          <h3>Simulation controls</h3>
+          <label for="mode">Guidance target</label><select id="mode"><option value="ball">Find ball</option><option value="goal">Find goal</option></select>
+          <label for="ball-x">Ball horizontal position <output id="ball-value">50%</output></label><input id="ball-x" type="range" min="0" max="100" value="50">
+          <label for="goal-x">Goal horizontal position <output id="goal-value">50%</output></label><input id="goal-x" type="range" min="0" max="100" value="50">
+          <label for="confidence">Simulated confidence <output id="confidence-value">90%</output></label><input id="confidence" type="range" min="0" max="100" value="90">
+          <label class="check"><input id="visible" type="checkbox" checked> Target visible</label>
+          <label class="check"><input id="tracking-loss" type="checkbox"> Simulate tracking loss</label>
+          <div class="button-row"><button id="start-assistance" class="primary">Start assistance</button><button id="stop-assistance" class="danger">Stop assistance</button></div>
+          <p class="hint">Direction is based on image position only. No distance or shot outcome is estimated.</p>
+        </div>
+      </div>
+    </section>
+    <section id="live" class="view hidden" aria-labelledby="live-title">
+      <div class="section-heading"><div><p class="eyebrow">LOCAL WEBCAM DETECTION</p><h2 id="live-title">Find ball</h2></div><span class="simulation-tag">LIVE CAMERA</span></div>
+      <div class="grid"><div class="card field-card">
+        <div class="card-title"><h3>Camera preview</h3><span id="live-status-pill" class="status-pill">STOPPED</span></div>
+        <div class="live-preview"><video id="live-video" autoplay playsinline muted aria-label="Live camera preview"></video><canvas id="live-overlay" aria-hidden="true"></canvas><span class="field-label">LIVE — LOCAL PROCESSING</span></div>
+        <div class="readout-grid"><div><span class="label">Direction</span><strong id="live-direction">—</strong></div><div><span class="label">Confidence</span><strong id="live-confidence">—</strong></div><div><span class="label">Processing</span><strong id="live-processing">—</strong></div><div><span class="label">Round trip</span><strong id="live-latency">—</strong></div><div><span class="label">Frame rate</span><strong id="live-fps">—</strong></div><div><span class="label">Target losses</span><strong id="live-losses">0</strong></div></div>
+        <p id="live-message" class="status-message" role="status" aria-live="polite">Camera is stopped.</p>
+      </div><div class="card controls-card"><h3>Camera controls</h3><p class="hint">The YOLO11 Nano model runs locally on this computer. The first launch may download model weights. Images are processed in memory and are not saved.</p><div class="button-row"><button id="live-start" class="primary">Start camera</button><button id="live-stop" class="danger">Stop assistance</button></div><p class="hint">This milestone displays detections and image-space direction. Live audio guidance will be connected in Milestone 4. Train only with a coach or guide.</p><p id="model-status" role="status">Checking model…</p></div></div>
+    </section>
+    <section id="coach" class="view hidden" aria-labelledby="coach-title"><div class="card placeholder"><p class="eyebrow">MILESTONE 6</p><h2 id="coach-title">Coach dashboard</h2><p>Supervised training stages and manually recorded attempts will appear here.</p></div></section>
+    <section id="analytics" class="view hidden" aria-labelledby="analytics-title"><div class="card placeholder"><p class="eyebrow">MILESTONE 7</p><h2 id="analytics-title">Session analytics</h2><p>No sessions have been recorded. Measured analytics will appear after session recording is implemented.</p></div></section>
+    <section id="settings" class="view hidden" aria-labelledby="settings-title">
+      <div class="section-heading"><div><p class="eyebrow">AUDIO & ACCESSIBILITY</p><h2 id="settings-title">Settings</h2></div></div>
+      <div class="grid settings-grid"><div class="card"><h3>Audio controls</h3><p class="hint">Select your headphones in your operating system, then start audio here.</p><div class="button-row"><button id="start-audio" class="primary">Start audio</button><button id="mute-audio">Mute</button></div><label for="volume">Volume <output id="volume-value">20%</output></label><input id="volume" type="range" min="0" max="50" value="20"><label for="interval">Pulse interval <output id="interval-value">400 ms</output></label><input id="interval" type="range" min="300" max="800" step="50" value="400"><label class="check"><input id="speech-enabled" type="checkbox"> Speak meaningful state changes</label><label class="check"><input id="speech-only" type="checkbox"> Speech-only guidance</label></div><div class="card"><h3>Stereo calibration</h3><p>Use these controls to verify left and right routing at a comfortable volume.</p><div class="button-row"><button data-test-pan="-1">Test left</button><button data-test-pan="0">Test center</button><button data-test-pan="1">Test right</button></div><p id="calibration-message" role="status" aria-live="polite">Start audio before testing.</p></div></div>
+    </section>
+  </main>
+  <footer>BlindKick AI · Experimental supervised training assistant · Simulation data is synthetic.</footer>
+</body>
+</html>
