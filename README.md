@@ -38,10 +38,16 @@ Simulation values are synthetic. A centered goal means only that its simulated i
 ## Try live football detection
 
 1. Use the laptop browser at `http://127.0.0.1:8000`. Open **Live assistant** and check that the model reports ready.
-2. Press **Start camera**, allow browser camera permission, and show a football to the webcam. A green box, confidence, direction, processing time, round-trip time, and frame rate should appear.
-3. Move the ball left and right, then remove it from view. The direction should clear when no ball is detected. Press **Stop assistance** and verify the camera indicator turns off.
+2. Press **Start camera**, allow browser camera permission, and show a football to the webcam in steady, even lighting. A green box, confidence, direction, processing time, round-trip time, and frame rates should appear after acquisition.
+3. Hold the ball still for 20 seconds. Move it to the left edge, center, and right edge; the box and direction should match the unmirrored preview. A short missed detection shows a dashed **LAST SEEN** box with no fresh direction.
+4. Remove the ball for over 500 ms. The current direction must clear, the state must become **TARGET LOST**, and the loss count must increase once. Put the ball back and check reacquisition.
+5. In **Settings**, enable the developer debug panel. Check capture, sent, and processed FPS, dropped/throttled counts, candidate confidence, and detection age. Press **Stop assistance** and verify the camera indicator turns off.
 
-The browser sends at most one 640×360 JPEG frame per response over the local WebSocket. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs inference outside the async event loop. It does not save raw frames. Live directional **audio is not connected yet**; that is Milestone 4.
+The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs inference outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live directional **audio is not connected yet**; that is Milestone 4.
+
+Tracking requires two spatially consistent observations within 500 ms to acquire a target. A previously acquired ball can remain associated at confidence 0.25; acquisition starts at 0.45. A missing frame retains only a visibly dashed last-known box. A fresh direction is withheld until another detection arrives. After 500 ms without a detection, the backend emits a single target-loss event. Center alignment requires 300 ms of fresh, centered observations. These defaults are provisional until checked with real-ball footage.
+
+For local tuning, set `BLINDKICK_FPS`, `BLINDKICK_ACQUIRE_CONFIDENCE`, `BLINDKICK_RETAIN_CONFIDENCE`, `BLINDKICK_ACQUISITION_FRAMES`, `BLINDKICK_LOSS_MS`, `BLINDKICK_ALIGNMENT_MS`, `BLINDKICK_CAPTURE_WIDTH` (up to 1280), `BLINDKICK_MODEL_SIZE` (640 or 960), or `BLINDKICK_JPEG_QUALITY` (0.3–0.95) before starting Uvicorn. Example: `BLINDKICK_CAPTURE_WIDTH=960 BLINDKICK_MODEL_SIZE=960 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. Keep the capture height within the 720-pixel server limit.
 
 ## Architecture now
 
@@ -55,6 +61,16 @@ node --test tests/*.mjs
 ```
 
 Automated tests mock the AI model. A separate local WebSocket check with the real model and a synthetic blank JPEG verifies the inference path. Manual device checks are required for webcam permission, detection of a physical ball, stereo routing, and perceived Bluetooth latency. Also check connection loss, mute, speech-only mode, background tab pausing, and Stop Assistance before supervised demonstration.
+
+To compare confidence, capture resolution, JPEG quality, and YOLO input size on your **own local video** or an image directory without storing processed frames:
+
+```bash
+python scripts/benchmark_vision.py /path/to/ball-video.mov --frames 30 --device cpu
+```
+
+The script reports detection frequency and median/p95 inference time. Detection frequency is not recall unless every evaluated frame is known to contain the ball. A `synthetic` source is available for timing checks only. On the current Mac, a synthetic blank-frame check measured about 15 ms median for 640 YOLO input and 26 ms for 960 on CPU; MPS was unavailable in this Python installation. These figures do not establish ball-detection accuracy.
+
+A local 20-frame WebSocket run with blank JPEGs and server-directed pacing measured 17.4 ms median processing time, 18.6 ms steady median round-trip time, and 7.32 steady frames per second. An intentionally early frame returned `throttled`, not an error. The first inference may be slower because it warms the model. Real-ball detection stability must still be measured with the webcam.
 
 ## Privacy and limitations
 

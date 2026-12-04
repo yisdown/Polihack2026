@@ -1,4 +1,5 @@
 import base64
+import time
 from unittest.mock import patch
 
 import cv2
@@ -53,7 +54,10 @@ def test_sports_ball_mapping_and_processing():
             return [Result()]
 
     detector = BallDetector(Model())
-    result = VisionProcessor(detector).process(decode_frame(jpeg_payload()))
+    processor = VisionProcessor(detector)
+    first = processor.process(decode_frame(jpeg_payload()))
+    assert first["target"] is None
+    result = processor.process(decode_frame(jpeg_payload(frame_id=2)))
     assert result["target"]["bbox"] == [10, 10, 30, 30]
     assert result["target"]["direction"] == "left"
     assert result["processing_ms"] >= 0
@@ -73,4 +77,12 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
                 socket.send_json(jpeg_payload())
                 result = socket.receive_json()
                 assert result["frame_id"] == 1
+                assert result["status"] == "searching"
+                socket.send_json(jpeg_payload())
+                assert socket.receive_json()["status"] == "dropped"
+                socket.send_json(jpeg_payload(frame_id=2))
+                assert socket.receive_json()["status"] == "throttled"
+                time.sleep(.14)
+                socket.send_json(jpeg_payload(frame_id=2))
+                result = socket.receive_json()
                 assert result["target"]["type"] == "ball"

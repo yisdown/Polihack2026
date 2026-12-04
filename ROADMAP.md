@@ -2,7 +2,7 @@
 
 - [x] Milestone 1: repository layout, configuration, documentation, FastAPI skeleton.
 - [ ] Milestone 2: camera-free simulator, direction logic, stereo audio controls, automated tests implemented; manual headphone routing check pending.
-- [ ] Milestone 3: webcam JPEG capture, WebSocket transport, local YOLO11 Nano detection implemented and synthetic frames verified; manual camera check pending.
+- [ ] Milestone 3: webcam JPEG capture, WebSocket transport, local YOLO11 Nano detection and stability fixes implemented; real-ball camera acceptance check pending.
 - [ ] Milestone 4: tracking, temporal safety states, live audio integration.
 - [ ] Milestone 5: ArUco marker generation, goal detection, aim assistance.
 - [ ] Milestone 6: supervised training state machine, accessible coach controls.
@@ -23,3 +23,7 @@
 - Python tests and JavaScript tests pass.
 - Real YOLO11 Nano weights load locally and process a synthetic JPEG through the WebSocket.
 - Laptop webcam permission, preview, and bounding boxes need manual verification with a physical sports ball.
+- [x] Normal frame throttling returns retry timing without an ERROR or a target-loss event.
+- [x] Tracking tolerates short misses, requires stable alignment, and emits one genuine loss event.
+- [ ] Stationary football and volleyball checks in good lighting; left/center/right box and direction checks.
+- [ ] Confirm effective FPS, detected-frame rate, and confidence using real ball footage.

@@ -1,14 +1,17 @@
 import {CameraCapture} from './camera.js';
 import {VisionSocket} from './websocket.js';
+import {RateMeter} from './metrics.js';
 
 const $=selector=>document.querySelector(selector);
+const rateText=meter=>meter.rate()==null?'—':`${meter.rate().toFixed(1)} fps`;
 
 export class LiveAssistant {
   constructor() {
     this.video=$('#live-video');this.overlay=$('#live-overlay');this.context=this.overlay.getContext('2d');
-    this.camera=new CameraCapture(this.video,()=>this.stop('Camera stream ended.'));
-    this.running=false;this.frameId=0;this.losses=0;this.hadTarget=false;this.lastFrameAt=0;
-    this.socket=null;this.timer=null;
+    this.camera=null;this.socket=null;this.running=false;this.runId=0;this.timer=null;this.staleTimer=null;this.inFlightRun=null;
+    this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.captureRate=new RateMeter();this.sendRate=new RateMeter();this.processRate=new RateMeter();
+    this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.debugLines=[];
   }
   async checkModel() {
     try {
@@ -18,72 +21,142 @@ export class LiveAssistant {
     } catch {$('#model-status').textContent='Cannot reach the local vision server.';$('#live-start').disabled=true;}
   }
   async start() {
-    if (this.running)return;
-    this.running=true;this.losses=0;this.hadTarget=false;this.frameId=0;
-    $('#live-losses').textContent='0';this.status('CONNECTING','Connecting to local vision…');
+    if(this.running)return;
+    const run=++this.runId;
+    this.running=true;this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
+    $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
+    const camera=new CameraCapture(this.video,()=>{if(this.runId===run)this.stop('Camera stream ended.','PAUSED');});
+    const socket=new VisionSocket();this.camera=camera;this.socket=socket;
+    socket.onClose=()=>{if(this.runId===run&&this.running)this.stop('Vision connection lost.','CONNECTION LOST');};
+    socket.onError=message=>{if(this.runId===run&&this.running)this.stop(message,'ERROR');};
     try {
-      this.socket=new VisionSocket();
-      this.socket.onClose=()=>{if(this.running)this.stop('Vision connection lost.');};
-      await this.socket.connect();
-      await this.camera.start();
-      if (!this.running){this.camera.stop();return;}
+      const response=await fetch('/api/config');
+      if(!response.ok)throw new Error('Could not read server configuration.');
+      const config=await response.json();
+      this.intervalMs=1000/config.maximum_frame_fps;this.staleMs=config.stale_timeout_ms;
+      this.quality=config.jpeg_quality;this.captureWidth=config.capture_width;
+      await socket.connect();
+      await camera.start({width:this.captureWidth});
+      if(this.runId!==run){camera.stop();socket.close();return;}
       this.status('SEARCHING','Camera active. Searching for a sports ball.');
-      this.loop();
-    } catch(error) {this.stop(error.message);}
+      this.schedule(run,0);
+    } catch(error) {if(this.runId===run)this.stop(error.message,'ERROR');else{camera.stop();socket.close();}}
   }
-  async loop() {
-    if (!this.running)return;
+  schedule(run,delayMs) {
+    if(!this.running||this.runId!==run)return;
+    clearTimeout(this.timer);
+    this.timer=setTimeout(()=>this.loop(run),Math.max(0,delayMs));
+  }
+  async loop(run) {
+    if(!this.running||this.runId!==run)return;
+    this.timer=null;
+    if(this.inFlightRun===run){this.dropped++;this.updateMetrics();this.schedule(run,this.intervalMs);return;}
+    this.inFlightRun=run;
+    let nextDelay=this.intervalMs;
     const started=performance.now();
     try {
-      const frame=this.camera.capture();
-      const result=await this.socket.send(++this.frameId,frame.image);
-      const elapsed=performance.now()-started;
-      if (!this.running)return;
-      if (elapsed>500) {
-        this.markMissing();this.status('STALE','Vision response was stale; guidance withheld.');
+      const frame=this.camera.capture({width:this.captureWidth,quality:this.quality});
+      this.captureRate.mark(performance.now());
+      const id=++this.frameId;
+      const sentAt=performance.now();
+      const response=this.socket.send(id,frame.image);
+      this.sendRate.mark(sentAt);
+      const result=await response;
+      if(!this.running||this.runId!==run)return;
+      const now=performance.now(),elapsed=now-sentAt;
+      nextDelay=Math.max(0,(result.next_frame_after_ms??this.intervalMs)+8);
+      if(result.status==='throttled'||result.status==='dropped') {
+        if(result.status==='throttled')this.throttled++;else this.dropped++;
+        this.addDebug(`frame ${id}: ${result.status}, retry ${Math.round(result.next_frame_after_ms||0)} ms`);
+        this.updateMetrics();
       } else {
-        this.render(result,frame,elapsed);
+        this.processRate.mark(now);
+        $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
+        $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
+        if(elapsed>this.staleMs){
+          this.dropped++;
+          this.clearTarget();this.status('SEARCHING','Vision response became stale; current direction withheld.');
+          this.addDebug(`frame ${id}: stale response ${Math.round(elapsed)} ms`);
+        } else {
+          this.render(result,frame,elapsed);
+          this.addDebug(`frame ${id}: ${result.status}, candidates ${result.candidate_count}, confidence ${result.target?.confidence??result.candidate_confidence??'—'}, age ${result.detection_age_ms??'—'} ms`);
+        }
+        this.updateMetrics();
       }
     } catch(error) {
-      this.markMissing();this.status('ERROR',error.message);
-      if (this.socket?.closed){this.stop(error.message);return;}
-    }
-    if (this.running) this.timer=setTimeout(()=>this.loop(),Math.max(0,125-(performance.now()-started)));
+      if(this.running&&this.runId===run){this.addDebug(`frame ${this.frameId}: error ${error.message}`);this.stop(error.message,this.socket?.closed?'CONNECTION LOST':'ERROR');}
+      return;
+    } finally {if(this.inFlightRun===run)this.inFlightRun=null;}
+    if(this.running&&this.runId===run)this.schedule(run,Math.max(nextDelay,this.intervalMs-(performance.now()-started)));
   }
-  render(result,frame,elapsed) {
-    const target=result.target;
+  render(result,frame,elapsed=0) {
     this.overlay.width=frame.width;this.overlay.height=frame.height;
     this.context.clearRect(0,0,frame.width,frame.height);
-    if (target) {
-      const [x1,y1,x2,y2]=target.bbox;
-      this.context.strokeStyle='#c9fa66';this.context.lineWidth=3;
-      this.context.strokeRect(x1,y1,x2-x1,y2-y1);
-      this.context.fillStyle='#c9fa66';this.context.font='bold 17px system-ui';
-      this.context.fillText(`BALL ${Math.round(target.confidence*100)}%`,x1,Math.max(20,y1-8));
+    const target=result.target,retained=result.track;
+    if(result.target_lost_event){this.losses++;$('#live-losses').textContent=String(this.losses);}
+    if(target){
+      this.box(target.bbox,false,`BALL ${Math.round(target.confidence*100)}%`);
       $('#live-direction').textContent=target.direction.toUpperCase();
       $('#live-confidence').textContent=`${Math.round(target.confidence*100)}%`;
       this.status(result.status.toUpperCase(),`Ball detected ${target.direction} in the camera image.`);
-      this.hadTarget=true;
+      this.watchStale(elapsed);
+    } else if(retained){
+      this.box(retained.bbox,true,`LAST SEEN ${Math.round(retained.age_ms)} ms AGO`);
+      $('#live-direction').textContent=`LAST ${retained.last_direction.toUpperCase()}`;
+      $('#live-confidence').textContent=`${Math.round(retained.last_confidence*100)}% last`;
+      this.status('TRACKING','Waiting for a fresh ball detection. Last position is shown with a dashed box.');
+      this.watchStale((result.detection_age_ms||0)+elapsed);
     } else {
-      this.markMissing();this.status('SEARCHING','No sports ball detected.');
+      clearTimeout(this.staleTimer);
+      this.clearTarget();
+      this.status(result.status.toUpperCase(),result.status==='target_lost'?'Target lost. Current direction withheld.':'Searching for a sports ball.');
     }
-    $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
-    $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
-    $('#live-fps').textContent=this.lastFrameAt?`${(1000/(performance.now()-this.lastFrameAt)).toFixed(1)} fps`:'—';
-    this.lastFrameAt=performance.now();
+    $('#live-age').textContent=result.detection_age_ms==null?'—':`${Math.round(result.detection_age_ms+elapsed)} ms`;
+  }
+  watchStale(ageMs) {
+    clearTimeout(this.staleTimer);
+    if(!this.running)return;
+    const run=this.runId;
+    this.staleTimer=setTimeout(()=>{
+      if(this.running&&this.runId===run){
+        this.clearTarget();$('#live-age').textContent=`≥${this.staleMs} ms`;
+        this.status('SEARCHING','Latest detection is stale; current direction withheld.');
+      }
+    },Math.max(0,this.staleMs-ageMs));
+  }
+  box(bbox,retained,label) {
+    const [x1,y1,x2,y2]=bbox;
+    this.context.strokeStyle=retained?'#f0c77b':'#c9fa66';this.context.lineWidth=3;
+    this.context.setLineDash(retained?[9,7]:[]);
+    this.context.strokeRect(x1,y1,x2-x1,y2-y1);
+    this.context.setLineDash([]);
+    this.context.fillStyle=retained?'#f0c77b':'#c9fa66';this.context.font='bold 16px system-ui';
+    this.context.fillText(label,x1,Math.max(20,y1-8));
   }
   clearTarget() {
     this.context.clearRect(0,0,this.overlay.width,this.overlay.height);
     $('#live-direction').textContent='—';$('#live-confidence').textContent='—';
   }
-  markMissing() {
-    if (this.hadTarget){this.losses++;$('#live-losses').textContent=String(this.losses);this.hadTarget=false;}
-    this.clearTarget();
+  updateMetrics() {
+    $('#live-capture-fps').textContent=rateText(this.captureRate);
+    $('#live-sent-fps').textContent=rateText(this.sendRate);
+    $('#live-fps').textContent=rateText(this.processRate);
+    $('#live-dropped').textContent=`${this.dropped} / ${this.throttled}`;
   }
-  status(name,message) {$('#live-status-pill').textContent=name;$('#live-message').textContent=message;}
-  stop(message='Assistance stopped.') {
-    this.running=false;clearTimeout(this.timer);
-    this.socket?.close();this.socket=null;this.camera.stop();this.clearTarget();
-    this.status('STOPPED',message);
+  addDebug(line) {
+    this.debugLines.push(`${Math.round(performance.now())} ms · ${line}`);
+    this.debugLines=this.debugLines.slice(-14);
+    if($('#debug-enabled')?.checked)$('#live-debug-output').textContent=this.debugLines.join('\n');
+  }
+  status(name,message) {
+    if($('#live-status-pill').textContent!==name)$('#live-status-pill').textContent=name;
+    if($('#live-message').textContent!==message)$('#live-message').textContent=message;
+  }
+  stop(message='Assistance stopped.',state='PAUSED') {
+    this.running=false;this.runId++;clearTimeout(this.timer);this.timer=null;
+    clearTimeout(this.staleTimer);this.staleTimer=null;
+    this.socket?.close();this.socket=null;this.camera?.stop();this.camera=null;
+    this.inFlightRun=null;this.clearTarget();this.status(state,message);
   }
 }

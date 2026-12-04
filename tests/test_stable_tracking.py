@@ -1,0 +1,76 @@
+from app.vision.ball_detector import BallCandidate
+from app.vision.rate_limit import FrameRateLimiter
+from app.vision.tracker import BallTracker
+
+
+def ball(x1=10, confidence=.9):
+    return BallCandidate((x1, 10, x1 + 20, 30), confidence)
+
+
+def test_monotonic_rate_limit_and_retry():
+    limiter = FrameRateLimiter(8)
+    assert limiter.admit(1000)
+    assert not limiter.admit(1124)
+    assert limiter.remaining_ms(1124) == 1
+    assert limiter.admit(1125)
+    assert limiter.remaining_ms(1125) == 125
+
+
+def test_confidence_hysteresis_missed_frame_and_genuine_loss():
+    tracker = BallTracker()
+    assert tracker.update([ball(confidence=.3)], 100, 0)["target"] is None
+    assert tracker.update([ball()], 100, 125)["status"] == "searching"
+    acquired = tracker.update([ball()], 100, 250)
+    assert acquired["target"]["id"] == 1
+    missing = tracker.update([], 100, 375)
+    assert missing["status"] == "tracking"
+    assert missing["target"] is None
+    assert missing["track"]["fresh"] is False
+    assert not missing["target_lost_event"]
+    retained = tracker.update([ball(x1=14, confidence=.3)], 100, 500)
+    assert retained["target"]["id"] == 1
+    assert retained["target"]["bbox"] == [12, 10, 32, 30]
+    assert tracker.update([], 100, 875)["status"] == "tracking"
+    lost = tracker.update([], 100, 1001)
+    assert lost["status"] == "target_lost"
+    assert lost["target"] is None and lost["track"] is None
+    assert lost["target_lost_event"]
+    assert not tracker.update([], 100, 1126)["target_lost_event"]
+    assert tracker.update([ball()], 100, 1251)["target"] is None
+    assert tracker.update([ball()], 100, 1376)["target"]["id"] == 2
+
+
+def test_alignment_requires_stable_time_and_fresh_detection():
+    tracker = BallTracker()
+    centered = ball(x1=40)
+    tracker.update([centered], 100, 0)
+    assert tracker.update([centered], 100, 125)["status"] == "tracking"
+    assert tracker.update([centered], 100, 350)["status"] == "tracking"
+    assert tracker.update([centered], 100, 426)["status"] == "aligned"
+    assert tracker.update([], 100, 500)["status"] == "tracking"
+    assert tracker.update([centered], 100, 550)["status"] == "tracking"
+
+
+def test_direction_and_target_identity_with_multiple_candidates():
+    tracker = BallTracker()
+    left = ball(10, .7)
+    right = ball(70, .95)
+    tracker.update([left], 100, 0)
+    result = tracker.update([left], 100, 125)
+    assert result["target"]["direction"] == "left"
+    result = tracker.update([left, right], 100, 250)
+    assert result["target"]["id"] == 1
+    assert result["target"]["direction"] == "left"
+    assert tracker.update([], 100, 800)["target_lost_event"]
+    tracker.update([right], 100, 925)
+    result = tracker.update([right], 100, 1050)
+    assert result["target"]["direction"] == "right"
+
+
+def test_acquisition_survives_one_miss_and_lower_second_confidence():
+    tracker = BallTracker()
+    assert tracker.update([ball(confidence=.52)], 100, 0)["target"] is None
+    assert tracker.update([], 100, 125)["status"] == "searching"
+    result = tracker.update([ball(x1=12, confidence=.31)], 100, 250)
+    assert result["target"]["id"] == 1
+    assert result["target"]["confidence"] == .31

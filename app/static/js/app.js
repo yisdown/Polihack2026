@@ -62,6 +62,10 @@ $('#volume').addEventListener('input',event=>{audio.volume=Number(event.target.v
 $('#interval').addEventListener('input',event=>{audio.setIntervalMs(Number(event.target.value));$('#interval-value').textContent=`${event.target.value} ms`;});
 $('#speech-enabled').addEventListener('change',event=>audio.speechEnabled=event.target.checked);
 $('#speech-only').addEventListener('change',event=>{audio.speechOnly=event.target.checked;if(simulator.active)simulator.tick();});
+$('#debug-enabled').addEventListener('change',event=>{
+  $('#live-debug').classList.toggle('hidden',!event.target.checked);
+  if(event.target.checked)$('#live-debug-output').textContent=live.debugLines.join('\n')||'Waiting for live frames.';
+});
 document.querySelectorAll('[data-test-pan]').forEach(button=>button.addEventListener('click',async()=>{
   try {const pan=Number(button.dataset.testPan);await audio.test(pan);$('#calibration-message').textContent=`Played ${pan<0?'left':pan>0?'right':'center'} test tone.`;}
   catch {$('#calibration-message').textContent='Audio test failed. Check output settings.';}

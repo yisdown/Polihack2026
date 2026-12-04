@@ -14,6 +14,7 @@ from app.config import CONFIG
 from app.vision.ball_detector import BallDetector
 from app.vision.frames import FrameError, decode_frame
 from app.vision.processor import VisionProcessor
+from app.vision.rate_limit import FrameRateLimiter
 
 STATIC = Path(__file__).parent / "static"
 
@@ -35,8 +36,16 @@ async def lifespan(application: FastAPI):
     yield
 
 
-app = FastAPI(title=CONFIG.app_name, version="0.3.0", lifespan=lifespan)
+app = FastAPI(title=CONFIG.app_name, version="0.3.1", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.middleware("http")
+async def no_cache_development_assets(request, call_next):
+    response = await call_next(request)
+    if request.url.path == "/" or request.url.path.startswith("/static/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 @app.get("/")
@@ -55,6 +64,12 @@ def health():
 @app.get("/api/config")
 def config():
     return {"confidence_threshold": CONFIG.confidence_threshold,
+            "retention_confidence_threshold": CONFIG.retention_confidence_threshold,
+            "target_acquisition_frames": CONFIG.target_acquisition_frames,
+            "alignment_stable_ms": CONFIG.alignment_stable_ms,
+            "model_input_size": CONFIG.model_input_size,
+            "capture_width": CONFIG.capture_width,
+            "jpeg_quality": CONFIG.jpeg_quality,
             "direction_threshold": CONFIG.direction_threshold,
             "direction_hysteresis": CONFIG.direction_hysteresis,
             "smoothing_alpha": CONFIG.smoothing_alpha,
@@ -80,7 +95,8 @@ async def vision(websocket: WebSocket):
         await websocket.close(code=1013)
         return
     processor = VisionProcessor(detector)
-    last_processed = 0.0
+    limiter = FrameRateLimiter(CONFIG.maximum_frame_fps)
+    last_frame_id = -1
     try:
         while True:
             message = await websocket.receive()
@@ -93,12 +109,26 @@ async def vision(websocket: WebSocket):
                 payload = json.loads(message["text"])
                 if isinstance(payload, dict) and type(payload.get("frame_id")) is int:
                     frame_id = payload["frame_id"]
-                now = monotonic()
-                if now - last_processed < 1 / CONFIG.maximum_frame_fps:
-                    raise FrameError("Frame rate limit exceeded")
+                if frame_id is None or frame_id < 0:
+                    raise FrameError("frame_id must be a non-negative integer")
+                if payload.get("mode") != "ball":
+                    raise FrameError("Only ball mode is available for live vision")
+                now_ms = monotonic() * 1000
+                if frame_id is not None and frame_id <= last_frame_id:
+                    await websocket.send_json({"frame_id": frame_id, "mode": "ball", "target": None,
+                                               "status": "dropped", "reason": "duplicate_or_out_of_order",
+                                               "next_frame_after_ms": round(limiter.remaining_ms(now_ms), 1)})
+                    continue
+                if limiter.remaining_ms(now_ms) > 0:
+                    await websocket.send_json({"frame_id": frame_id, "mode": "ball", "target": None,
+                                               "status": "throttled", "reason": "rate_limit",
+                                               "next_frame_after_ms": round(limiter.remaining_ms(now_ms), 1)})
+                    continue
                 frame = await asyncio.to_thread(decode_frame, payload)
-                last_processed = now
+                limiter.admit(now_ms)
+                last_frame_id = frame.frame_id
                 result = await asyncio.to_thread(processor.process, frame)
+                result["next_frame_after_ms"] = round(limiter.remaining_ms(monotonic() * 1000), 1)
                 await websocket.send_json(result)
             except (json.JSONDecodeError, FrameError) as error:
                 await websocket.send_json({"error": str(error), "frame_id": frame_id})

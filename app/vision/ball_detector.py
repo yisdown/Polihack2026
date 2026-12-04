@@ -6,6 +6,8 @@ from typing import Optional
 
 import numpy as np
 
+from app.config import CONFIG
+
 
 @dataclass(frozen=True)
 class BallCandidate:
@@ -50,7 +52,7 @@ class BallDetector:
         # Ultralytics predict is guarded because a single model is shared across clients.
         with self.lock:
             results = self.model.predict(image, classes=[self.ball_class], verbose=False,
-                                         conf=0.1, imgsz=640)
+                                         conf=0.15, imgsz=CONFIG.model_input_size)
         found = []
         for result in results:
             for box in result.boxes:
