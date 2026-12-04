@@ -27,4 +27,5 @@
 - [x] Tracking tolerates short misses, requires stable alignment, and emits one genuine loss event.
 - [ ] Stationary football and volleyball checks in good lighting; left/center/right box and direction checks.
 - [ ] Confirm effective FPS, detected-frame rate, and confidence using real ball footage.
-- [ ] Compare local YOLO and Roboflow soccerball detection on the same football with a private key; Roboflow's live model has not yet been verified on this Mac.
+- [ ] Quantify local YOLO and Roboflow soccerball detection on the same football clip; the first live Roboflow check was reported worse than the YOLO baseline.
+- [ ] Compare YOLO11n and YOLO26n on the same locally recorded football clip; if both miss, label separate webcam clips and fine-tune a one-class model.

@@ -63,12 +63,16 @@ def health():
     return {"app": "ready", "model": "ready" if ready else "unavailable",
             "live_vision": ready, "simulation": "ready",
             "detector": CONFIG.detector_backend,
+            "model_name": (Path(CONFIG.model_path).name if CONFIG.detector_backend == "yolo"
+                           else CONFIG.roboflow_model_id),
             "model_error": app.state.model_error}
 
 
 @app.get("/api/config")
 def config():
     return {"detector": CONFIG.detector_backend,
+            "model_name": (Path(CONFIG.model_path).name if CONFIG.detector_backend == "yolo"
+                           else CONFIG.roboflow_model_id),
             "confidence_threshold": CONFIG.confidence_threshold,
             "retention_confidence_threshold": CONFIG.retention_confidence_threshold,
             "target_acquisition_frames": CONFIG.target_acquisition_frames,

@@ -79,6 +79,8 @@ If the old track expires on a frame containing a fresh ball detection, that dete
 
 For local tuning, set `BLINDKICK_FPS`, `BLINDKICK_ACQUIRE_CONFIDENCE`, `BLINDKICK_RETAIN_CONFIDENCE`, `BLINDKICK_ACQUISITION_FRAMES`, `BLINDKICK_LOSS_MS`, `BLINDKICK_ALIGNMENT_MS`, `BLINDKICK_CAPTURE_WIDTH` (up to 1280), `BLINDKICK_MODEL_SIZE` (640 or 960), or `BLINDKICK_JPEG_QUALITY` (0.3–0.95) before starting Uvicorn. Example: `BLINDKICK_CAPTURE_WIDTH=960 BLINDKICK_MODEL_SIZE=960 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. Keep the capture height within the 720-pixel server limit.
 
+For a local YOLO26n comparison without changing code, stop the server and run `BLINDKICK_DETECTOR=yolo BLINDKICK_MODEL_PATH=yolo26n.pt BLINDKICK_CAPTURE_WIDTH=960 BLINDKICK_MODEL_SIZE=960 python -m uvicorn app.main:app --host 127.0.0.1 --port 8001`. The official weights download on first use; the model still needs evaluation on your football.
+
 ## Architecture now
 
 `app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, alignment, and loss sounds. The backend loads one detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
@@ -90,15 +92,18 @@ python -m pytest -q
 node --test tests/*.mjs
 ```
 
-Automated tests mock the AI models, including Roboflow's output format and the live WebSocket path. A separate local WebSocket check with the real YOLO model and a synthetic blank JPEG verifies its inference path. The Roboflow model still requires a key and a real-football check on your Mac. Manual device checks are required for webcam permission, detection of a physical ball, stereo routing, and perceived Bluetooth latency. Also check connection loss, mute, speech-only mode, background tab pausing, and Stop Assistance before supervised demonstration.
+Automated tests mock the AI models, including Roboflow's output format and the live WebSocket path. A separate local WebSocket check with the real YOLO model and a synthetic blank JPEG verifies its inference path. An initial live Roboflow check was reported worse than the YOLO baseline; no labeled webcam footage is available yet for a quantitative comparison. Manual device checks are required for webcam permission, detection of a physical ball, stereo routing, and perceived Bluetooth latency. Also check connection loss, mute, speech-only mode, background tab pausing, and Stop Assistance before supervised demonstration.
 
 To compare confidence, capture resolution, JPEG quality, and YOLO input size on your **own local video** or an image directory without storing processed frames:
 
+On a Mac, use QuickTime Player → **File → New Movie Recording** and select the same webcam used by BlindKick. Turn the microphone off if you do not need sound. Save a 30–45 second clip with the football visible outside this Git repository, for example in `~/Movies`. Show the football still at left, center, and right; move it slowly; and vary its distance. A second short clip with no ball helps check false positives. Share only the local file paths for benchmarking. Recording is opt-in and the benchmark processes frames in memory.
+
 ```bash
 python scripts/benchmark_vision.py /path/to/ball-video.mov --frames 30 --device cpu
+python scripts/benchmark_vision.py /path/to/ball-video.mov --frames 30 --device cpu --model yolo26n.pt
 ```
 
-The script reports detection frequency and median/p95 inference time. Detection frequency is not recall unless every evaluated frame is known to contain the ball. A `synthetic` source is available for timing checks only. On the current Mac, a synthetic blank-frame check measured about 15 ms median for 640 YOLO input and 26 ms for 960 on CPU; MPS was unavailable in this Python installation. These figures do not establish ball-detection accuracy.
+The script samples about one frame per second from video by default, then reports detection frequency and median/p95 inference time. Use `--model` to compare official or fine-tuned Ultralytics weights, and `--ball-class` when a fine-tuned model uses a class name other than `sports ball`. Detection frequency is not recall unless every evaluated frame is known to contain the ball. A `synthetic` source is available for timing checks only. On the current Mac, a synthetic blank-frame check measured about 15 ms median for 640 YOLO input and 26 ms for 960 on CPU; MPS was unavailable in this Python installation. These figures do not establish ball-detection accuracy.
 
 A local 20-frame WebSocket run with blank JPEGs and server-directed pacing measured 17.4 ms median processing time, 18.6 ms steady median round-trip time, and 7.32 steady frames per second. An intentionally early frame returned `throttled`, not an error. The first inference may be slower because it warms the model. Real-ball detection stability must still be measured with the webcam.
 

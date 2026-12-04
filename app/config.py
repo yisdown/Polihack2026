@@ -32,7 +32,7 @@ class Config:
     maximum_frame_bytes: int = 1_500_000
     maximum_frame_width: int = 1280
     maximum_frame_height: int = 720
-    model_path: str = "yolo11n.pt"
+    model_path: str = os.getenv("BLINDKICK_MODEL_PATH", "yolo11n.pt")
     detector_backend: str = os.getenv("BLINDKICK_DETECTOR", "yolo").lower()
     roboflow_model_id: str = "ball_detection-e6g8x-rd4cj/2"
 
