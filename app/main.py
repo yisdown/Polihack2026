@@ -36,7 +36,7 @@ async def lifespan(application: FastAPI):
     yield
 
 
-app = FastAPI(title=CONFIG.app_name, version="0.3.3", lifespan=lifespan)
+app = FastAPI(title=CONFIG.app_name, version="0.3.4", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

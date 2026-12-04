@@ -66,15 +66,16 @@ class BallTracker:
 
     def update(self, candidates, width, now_ms):
         self.now_ms = now_ms
+        lost_event = False
         if self.active_id is not None and self.last_fresh_ms is not None:
             if now_ms - self.last_fresh_ms > self.config.stale_timeout_ms:
-                # Expired tracks cannot be revived by a late, unrelated detection.
+                # Expire the old identity, then let a fresh candidate start a new one.
                 lost = self._miss()
-                if lost["target_lost_event"]:
-                    return lost
+                lost_event = lost["target_lost_event"]
+        if self.active_id is not None:
             associated = [candidate for candidate in candidates
                           if candidate.confidence >= self.config.retention_confidence_threshold
-                          and _associated(candidate.bbox, self.bbox)] if self.bbox else []
+                          and _associated(candidate.bbox, self.bbox)]
             selected = choose_candidate(associated, self.bbox)
         else:
             selected = choose_candidate([candidate for candidate in candidates
@@ -84,7 +85,9 @@ class BallTracker:
                                              and _associated(candidate.bbox, self.tentative_bbox))],
                                         self.tentative_bbox)
         if selected is None:
-            return self._miss()
+            result = self._miss()
+            result["target_lost_event"] = result["target_lost_event"] or lost_event
+            return result
 
         if self.active_id is None:
             if self.tentative_bbox is not None and _associated(selected.bbox, self.tentative_bbox):
@@ -126,4 +129,4 @@ class BallTracker:
                               "bbox": list(self.bbox), "confidence": round(selected.confidence, 4),
                               "normalized_x": round(guidance.normalized_x, 4),
                               "pan": round(guidance.pan, 4), "direction": guidance.direction,
-                              "fresh": True})
+                              "fresh": True}, lost_event=lost_event)

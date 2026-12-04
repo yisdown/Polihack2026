@@ -47,6 +47,8 @@ The browser sends at most one JPEG frame per response over the local WebSocket. 
 
 Tracking acquires on one observation at confidence 0.40. A previously acquired ball can remain associated at confidence 0.25. A missing frame retains only a visibly dashed last-known box. A fresh direction is withheld until another detection arrives. After 500 ms without a detection, the backend emits a single target-loss event. Center alignment requires 300 ms of fresh, centered observations. These defaults are provisional until checked with real-ball footage. **Best ball candidate** shows the strongest raw sports-ball confidence even when no track is active; use it to distinguish thresholding from complete model misses.
 
+If the old track expires on a frame containing a fresh ball detection, that detection starts a new track immediately. This prevents a valid intermittent detection from being discarded during reacquisition.
+
 For local tuning, set `BLINDKICK_FPS`, `BLINDKICK_ACQUIRE_CONFIDENCE`, `BLINDKICK_RETAIN_CONFIDENCE`, `BLINDKICK_ACQUISITION_FRAMES`, `BLINDKICK_LOSS_MS`, `BLINDKICK_ALIGNMENT_MS`, `BLINDKICK_CAPTURE_WIDTH` (up to 1280), `BLINDKICK_MODEL_SIZE` (640 or 960), or `BLINDKICK_JPEG_QUALITY` (0.3–0.95) before starting Uvicorn. Example: `BLINDKICK_CAPTURE_WIDTH=960 BLINDKICK_MODEL_SIZE=960 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000`. Keep the capture height within the 720-pixel server limit.
 
 ## Architecture now

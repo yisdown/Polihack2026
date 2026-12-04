@@ -91,3 +91,14 @@ def test_default_acquisition_boundary():
     tracker = BallTracker()
     assert tracker.update([ball(confidence=.399)], 100, 0)["target"] is None
     assert tracker.update([ball(confidence=.405)], 100, 125)["target"] is not None
+
+
+def test_fresh_ball_reacquires_on_frame_that_expires_old_track():
+    tracker = BallTracker()
+    first = tracker.update([ball(x1=10, confidence=.52)], 100, 0)
+    assert first["target"]["id"] == 1
+    result = tracker.update([ball(x1=70, confidence=.52)], 100, 625)
+    assert result["target_lost_event"] is True
+    assert result["target"]["id"] == 2
+    assert result["target"]["direction"] == "right"
+    assert tracker.update([ball(x1=70, confidence=.52)], 100, 750)["target_lost_event"] is False
