@@ -6,3 +6,4 @@ data/*.db
 data/*.sqlite3
 *.pt
 .DS_Store
+.env

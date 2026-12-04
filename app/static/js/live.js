@@ -16,7 +16,8 @@ export class LiveAssistant {
   async checkModel() {
     try {
       const response=await fetch('/api/health');const data=await response.json();
-      $('#model-status').textContent=data.live_vision?'YOLO model ready for local detection.':'YOLO model unavailable. Check server logs and model download.';
+      const name=data.detector==='roboflow'?'Roboflow soccerball':'YOLO11 sports-ball';
+      $('#model-status').textContent=data.live_vision?`${name} model ready for local detection.`:`${name} model unavailable. ${data.model_error||'Check server logs.'}`;
       $('#live-start').disabled=!data.live_vision;
     } catch {$('#model-status').textContent='Cannot reach the local vision server.';$('#live-start').disabled=true;}
   }

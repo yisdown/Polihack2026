@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
@@ -15,11 +16,14 @@ from app.vision.ball_detector import BallDetector
 from app.vision.frames import FrameError, decode_frame
 from app.vision.processor import VisionProcessor
 from app.vision.rate_limit import FrameRateLimiter
+from app.vision.roboflow_detector import load_roboflow_detector
 
 STATIC = Path(__file__).parent / "static"
 
 
 def load_detector():
+    if CONFIG.detector_backend == "roboflow":
+        return load_roboflow_detector(os.getenv("ROBOFLOW_API_KEY", ""), CONFIG.roboflow_model_id)
     from ultralytics import YOLO
     return BallDetector(YOLO(CONFIG.model_path))
 
@@ -36,7 +40,7 @@ async def lifespan(application: FastAPI):
     yield
 
 
-app = FastAPI(title=CONFIG.app_name, version="0.3.4", lifespan=lifespan)
+app = FastAPI(title=CONFIG.app_name, version="0.3.5", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -58,12 +62,14 @@ def health():
     ready = app.state.detector is not None
     return {"app": "ready", "model": "ready" if ready else "unavailable",
             "live_vision": ready, "simulation": "ready",
+            "detector": CONFIG.detector_backend,
             "model_error": app.state.model_error}
 
 
 @app.get("/api/config")
 def config():
-    return {"confidence_threshold": CONFIG.confidence_threshold,
+    return {"detector": CONFIG.detector_backend,
+            "confidence_threshold": CONFIG.confidence_threshold,
             "retention_confidence_threshold": CONFIG.retention_confidence_threshold,
             "target_acquisition_frames": CONFIG.target_acquisition_frames,
             "alignment_stable_ms": CONFIG.alignment_stable_ms,

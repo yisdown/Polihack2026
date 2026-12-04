@@ -33,6 +33,8 @@ class Config:
     maximum_frame_width: int = 1280
     maximum_frame_height: int = 720
     model_path: str = "yolo11n.pt"
+    detector_backend: str = os.getenv("BLINDKICK_DETECTOR", "yolo").lower()
+    roboflow_model_id: str = "ball_detection-e6g8x-rd4cj/2"
 
     def __post_init__(self):
         if not (0 < self.retention_confidence_threshold < self.confidence_threshold <= 1):
@@ -44,6 +46,8 @@ class Config:
                 self.model_input_size in {640, 960} and 160 <= self.capture_width <= 1280 and
                 0.3 <= self.jpeg_quality <= 0.95):
             raise ValueError("Invalid capture or model configuration")
+        if self.detector_backend not in {"yolo", "roboflow"}:
+            raise ValueError("BLINDKICK_DETECTOR must be yolo or roboflow")
 
 
 CONFIG = Config()

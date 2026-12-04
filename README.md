@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project now has a camera-free simulator with stereo cues and a laptop webcam path for local YOLO11 Nano sports-ball detection. Physical headphone routing and detection with a real ball still need manual verification. Goal markers, live audio guidance, coach workflow, analytics, and mobile HTTPS are roadmap work. The interface labels these features accordingly.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project now has a camera-free simulator with stereo cues and a laptop webcam path for local YOLO11 Nano sports-ball detection. An optional local Roboflow soccerball detector is available for comparison. Physical headphone routing and detection with a real ball still need manual verification. Goal markers, live audio guidance, coach workflow, analytics, and mobile HTTPS are roadmap work. The interface labels these features accordingly.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -26,6 +26,34 @@ If `.venv` was created with another Python version, run `python3.11 -m venv --cl
 
 Open `http://127.0.0.1:8000`. Keep the server bound to localhost. FastAPI serves the frontend from the same origin. The first live-vision startup downloads `yolo11n.pt` (about 5 MB) from the Ultralytics assets release. Later runs use the local file. If the download or model load fails, `/api/health` reports `model: unavailable` while Simulation remains usable. The model file is excluded from Git.
 
+## Optional Roboflow soccerball detector
+
+The [linked Universe model](https://universe.roboflow.com/ai-soccer-ball-tracking/ball_detection-e6g8x-rd4cj) is `ball_detection-e6g8x-rd4cj/2`, with `soccerball` and `dog` classes. This integration accepts only `soccerball` detections. Its published validation scores are for its own dataset, not this laptop webcam. It may miss a multicolored volleyball. Keep the default YOLO detector when you want to test both ball types; compare on the same physical football before deciding which works better.
+
+Roboflow's [native Python Inference API](https://docs.roboflow.com/reference/inference/inference-python/native-python-api) runs this model in the local server process. A [private API key](https://docs.roboflow.com/reference/authentication/authentication/find-your-roboflow-api-key) and internet access are needed to download its metadata and weights initially. Camera frames remain on the local server during `model.infer`; the app does not call Roboflow's hosted prediction API. This optional backend adds a separate dependency, so the simulator and default YOLO setup work without a Roboflow account.
+
+1. Sign up or sign in at [Roboflow](https://app.roboflow.com/). Open [Settings → API Keys](https://app.roboflow.com/settings/api) and copy or generate a **private API key**. Keep it on your Mac; do not paste it in chat or commit it to Git.
+2. With the existing virtual environment active, install the optional package:
+
+   ```bash
+   python -m pip install -r requirements-roboflow.txt
+   ```
+
+3. In the same zsh terminal, enter the key without putting it into shell history, then start a separate local server port to avoid a stale port-8000 process:
+
+   ```zsh
+   printf 'Roboflow API key: '
+   read -s ROBOFLOW_API_KEY
+   printf '\n'
+   export ROBOFLOW_API_KEY
+   export BLINDKICK_DETECTOR=roboflow
+   python -m uvicorn app.main:app --host 127.0.0.1 --port 8001
+   ```
+
+4. Open `http://127.0.0.1:8001`, then check `http://127.0.0.1:8001/api/health`. It should show `"detector":"roboflow"` and `"model":"ready"`. In **Live assistant**, show a real football under even light and move it left, center, and right. Check the box and direction. The first model load can take longer while weights download. `"model":"unavailable"` means the key, package, model access, or network needs attention; the `model_error` field gives a brief hint.
+
+To return to YOLO in that terminal, stop the server with Ctrl+C, run `unset BLINDKICK_DETECTOR ROBOFLOW_API_KEY`, and restart on your chosen port. The private key remains only in the terminal environment. Review [Roboflow's model licensing](https://roboflow.com/licensing) before distributing a product based on this backend.
+
 ## Use the simulator
 
 1. Select the operating system's stereo headphone output. For AirPods, pair them in Bluetooth settings and choose them as output. Verify the operating system uses stereo playback.
@@ -45,7 +73,7 @@ Simulation values are synthetic. A centered goal means only that its simulated i
 
 The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs inference outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live directional **audio is not connected yet**; that is Milestone 4.
 
-Tracking acquires on one observation at confidence 0.40. A previously acquired ball can remain associated at confidence 0.25. A missing frame retains only a visibly dashed last-known box. A fresh direction is withheld until another detection arrives. After 500 ms without a detection, the backend emits a single target-loss event. Center alignment requires 300 ms of fresh, centered observations. These defaults are provisional until checked with real-ball footage. **Best ball candidate** shows the strongest raw sports-ball confidence even when no track is active; use it to distinguish thresholding from complete model misses.
+Tracking acquires on one observation at confidence 0.40. A previously acquired ball can remain associated at confidence 0.25. A missing frame retains only a visibly dashed last-known box. A fresh direction is withheld until another detection arrives. After 500 ms without a detection, the backend emits a single target-loss event. Center alignment requires 300 ms of fresh, centered observations. These defaults are provisional until checked with real-ball footage. **Best ball candidate** shows the strongest raw ball-class confidence even when no track is active; use it to distinguish thresholding from complete model misses.
 
 If the old track expires on a frame containing a fresh ball detection, that detection starts a new track immediately. This prevents a valid intermittent detection from being discarded during reacquisition.
 
@@ -53,7 +81,7 @@ For local tuning, set `BLINDKICK_FPS`, `BLINDKICK_ACQUIRE_CONFIDENCE`, `BLINDKIC
 
 ## Architecture now
 
-`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, alignment, and loss sounds. The backend loads one YOLO model at startup and identifies `sports ball` from the model's class mapping. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
+`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, alignment, and loss sounds. The backend loads one detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
 
 ## Tests
 
@@ -62,7 +90,7 @@ python -m pytest -q
 node --test tests/*.mjs
 ```
 
-Automated tests mock the AI model. A separate local WebSocket check with the real model and a synthetic blank JPEG verifies the inference path. Manual device checks are required for webcam permission, detection of a physical ball, stereo routing, and perceived Bluetooth latency. Also check connection loss, mute, speech-only mode, background tab pausing, and Stop Assistance before supervised demonstration.
+Automated tests mock the AI models, including Roboflow's output format and the live WebSocket path. A separate local WebSocket check with the real YOLO model and a synthetic blank JPEG verifies its inference path. The Roboflow model still requires a key and a real-football check on your Mac. Manual device checks are required for webcam permission, detection of a physical ball, stereo routing, and perceived Bluetooth latency. Also check connection loss, mute, speech-only mode, background tab pausing, and Stop Assistance before supervised demonstration.
 
 To compare confidence, capture resolution, JPEG quality, and YOLO input size on your **own local video** or an image directory without storing processed frames:
 
@@ -76,7 +104,7 @@ A local 20-frame WebSocket run with blank JPEGs and server-directed pacing measu
 
 ## Privacy and limitations
 
-Simulation captures no images. Live vision sends JPEG frames only to the same-origin local server for in-memory processing; frames are not stored or uploaded to an external AI service. Future mobile camera use will require a trusted HTTPS certificate and WSS; do not expose the unauthenticated camera processing endpoint to the public internet. No obstacle detection or metric distance estimate is provided.
+Simulation captures no images. Live vision sends JPEG frames only to the same-origin local server for in-memory processing; frames are not stored or uploaded to an external AI service. Roboflow mode downloads model files when needed, but performs frame inference locally. Future mobile camera use will require a trusted HTTPS certificate and WSS; do not expose the unauthenticated camera processing endpoint to the public internet. No obstacle detection or metric distance estimate is provided.
 
 Ultralytics YOLO and its model weights have licensing terms that must be checked before commercial distribution. FastAPI and Uvicorn license information is available from their package metadata. The YOLO weights are downloaded locally at first launch and are not committed.
 

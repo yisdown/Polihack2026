@@ -1,0 +1,3 @@
+-r requirements.txt
+# Optional local inference backend for the Roboflow Universe soccerball model.
+inference>=1.8,<2
