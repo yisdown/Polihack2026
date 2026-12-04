@@ -5,7 +5,7 @@ import {LiveAssistant} from './live.js';
 const $=selector=>document.querySelector(selector);
 const audio=new AudioEngine();
 const simulator=new Simulator(audio,render);
-const live=new LiveAssistant();
+const live=new LiveAssistant(audio);
 let lastAnnounced='';
 
 function render({status,target,mode,confidence}) {

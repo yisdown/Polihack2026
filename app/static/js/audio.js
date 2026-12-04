@@ -3,6 +3,7 @@ export class AudioEngine {
     this.context=null; this.muted=false; this.volume=.2; this.speechEnabled=false;
     this.speechOnly=false; this.intervalMs=400; this.active=false; this.timer=null;
     this.target=null; this.lastSpoken=''; this.lastSpeechAt=0;
+    this.pendingTones=new Set();this.activeTones=new Set();
   }
   async start() {
     if (!this.context) this.context=new (window.AudioContext||window.webkitAudioContext)();
@@ -11,6 +12,7 @@ export class AudioEngine {
   }
   setTarget(target, mode='ball') {
     this.target=target ? {...target,mode} : null;
+    if(!target)this.silence();
     if (this.speechOnly && target) this.speakDirection(target.direction);
   }
   setActive(value) {
@@ -29,7 +31,7 @@ export class AudioEngine {
     const {pan,mode}=this.target;
     const frequency=mode==='goal'?650:410;
     this.tone(frequency,pan,mode==='goal'?.09:.075);
-    if (mode==='goal') setTimeout(()=>{
+    if (mode==='goal') this.scheduleTone(()=>{
       if (this.active && this.target && !this.muted && !this.speechOnly) this.tone(780,pan,.07);
     },125);
   }
@@ -37,6 +39,7 @@ export class AudioEngine {
     if (!this.context || this.context.state!=='running' || this.muted) return;
     const ctx=this.context, start=ctx.currentTime;
     const oscillator=ctx.createOscillator(), gain=ctx.createGain(), panner=ctx.createStereoPanner();
+    const voice={oscillator,gain,panner};this.activeTones.add(voice);
     oscillator.type='sine'; oscillator.frequency.value=frequency;
     panner.pan.value=Math.max(-1,Math.min(1,pan));
     gain.gain.setValueAtTime(0,start);
@@ -44,18 +47,22 @@ export class AudioEngine {
     gain.gain.exponentialRampToValueAtTime(.001,start+duration);
     oscillator.connect(gain).connect(panner).connect(ctx.destination);
     oscillator.start(start); oscillator.stop(start+duration+.01);
-    oscillator.onended=()=>{oscillator.disconnect();gain.disconnect();panner.disconnect();};
+    oscillator.onended=()=>{this.activeTones.delete(voice);oscillator.disconnect();gain.disconnect();panner.disconnect();};
   }
   async test(pan) { await this.start(); this.tone(500,pan,.22); }
-  confirm() {
-    if (this.speechOnly) { this.announce('Aligned'); return; }
-    this.tone(880,0,.12); setTimeout(()=>this.tone(1100,0,.2),160);
+  scheduleTone(callback,delay) {
+    const timer=setTimeout(()=>{this.pendingTones.delete(timer);callback();},delay);
+    this.pendingTones.add(timer);
+  }
+  confirm(message='Centered in view') {
+    if (this.speechOnly) { this.announce(message); return; }
+    this.tone(880,0,.12); this.scheduleTone(()=>this.tone(1100,0,.2),160);
   }
   lost() {
-    this.target=null;
+    this.setTarget(null);
     if (this.speechOnly) { this.announce('Target lost'); return; }
     this.tone(300,0,.16);
-    if (this.speechEnabled) setTimeout(()=>this.announce('Target lost'),240);
+    if (this.speechEnabled) this.announce('Target lost');
   }
   announce(text) {
     if (!this.speechEnabled && !this.speechOnly || this.muted || !('speechSynthesis' in window)) return;
@@ -69,8 +76,18 @@ export class AudioEngine {
       this.announce(direction); this.lastSpoken=direction; this.lastSpeechAt=now;
     }
   }
+  silence() {
+    for(const timer of this.pendingTones)clearTimeout(timer);
+    this.pendingTones.clear();
+    for(const {oscillator,gain} of this.activeTones){
+      gain.gain.setValueAtTime(0,this.context.currentTime);
+      try{oscillator.stop();}catch{}
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
   stop() {
     this.setActive(false);
+    this.silence();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.lastSpoken='';
   }

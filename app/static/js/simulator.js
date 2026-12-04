@@ -26,9 +26,9 @@ export class Simulator {
     const valid=this.visible && !this.loss && this.confidence>=this.tracker.config.confidenceThreshold;
     const target=this.tracker.update(valid?x:null,this.confidence,performance.now());
     const status=target?target.status:(this.lastStatus==='tracking'||this.lastStatus==='aligned'?'target_lost':'searching');
+    this.audio.setTarget(target,this.mode);
     if (status==='target_lost') this.audio.lost();
     if (target && target.status==='aligned' && this.lastStatus!=='aligned') this.audio.confirm();
-    this.audio.setTarget(target,this.mode);
     this.lastStatus=status;
     this.onUpdate({status,target,mode:this.mode,confidence:this.confidence});
     this.draw();

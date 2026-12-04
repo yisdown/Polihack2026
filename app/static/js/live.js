@@ -6,7 +6,8 @@ const $=selector=>document.querySelector(selector);
 const rateText=meter=>meter.rate()==null?'—':`${meter.rate().toFixed(1)} fps`;
 
 export class LiveAssistant {
-  constructor() {
+  constructor(audio=null) {
+    this.audio=audio;this.lastAudioStatus=null;
     this.video=$('#live-video');this.overlay=$('#live-overlay');this.context=this.overlay.getContext('2d');
     this.camera=null;this.socket=null;this.running=false;this.runId=0;this.timer=null;this.staleTimer=null;this.inFlightRun=null;
     this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
@@ -25,6 +26,7 @@ export class LiveAssistant {
     if(this.running)return;
     const run=++this.runId;
     this.running=true;this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
     const camera=new CameraCapture(this.video,()=>{if(this.runId===run)this.stop('Camera stream ended.','PAUSED');});
@@ -32,6 +34,12 @@ export class LiveAssistant {
     socket.onClose=()=>{if(this.runId===run&&this.running)this.stop('Vision connection lost.','CONNECTION LOST');};
     socket.onError=message=>{if(this.runId===run&&this.running)this.stop(message,'ERROR');};
     try {
+      if(this.audio){
+        if(!await this.audio.start())throw new Error('Audio could not start. Check browser audio permissions.');
+        if(this.runId!==run)return;
+        this.audio.setActive(true);
+        this.audio.setTarget(null);
+      }
       const response=await fetch('/api/config');
       if(!response.ok)throw new Error('Could not read server configuration.');
       const config=await response.json();
@@ -95,25 +103,34 @@ export class LiveAssistant {
   render(result,frame,elapsed=0) {
     this.overlay.width=frame.width;this.overlay.height=frame.height;
     this.context.clearRect(0,0,frame.width,frame.height);
-    const target=result.target,retained=result.track;
+    const age=(result.detection_age_ms??0)+elapsed;
+    const target=result.target?.fresh===true && age<this.staleMs ? result.target : null;
+    const retained=result.track;
     if(result.target_lost_event){this.losses++;$('#live-losses').textContent=String(this.losses);}
     if(target){
       this.box(target.bbox,false,`BALL ${Math.round(target.confidence*100)}%`);
       $('#live-direction').textContent=target.direction.toUpperCase();
       $('#live-confidence').textContent=`${Math.round(target.confidence*100)}%`;
-      this.status(result.status.toUpperCase(),`Ball detected ${target.direction} in the camera image.`);
-      this.watchStale(elapsed);
+      const centered=result.status==='aligned';
+      this.status(centered?'BALL CENTERED':'TRACKING',centered?'Ball centered in the camera image. Body alignment is not confirmed.':`Ball detected ${target.direction} in the camera image.`);
+      this.audio?.setTarget({pan:target.pan,direction:target.direction},'ball');
+      if(centered&&this.lastAudioStatus!=='aligned')this.audio?.confirm('Ball centered in the camera image');
+      this.lastAudioStatus=result.status;
+      this.watchStale(age);
     } else if(retained){
       this.box(retained.bbox,true,`LAST SEEN ${Math.round(retained.age_ms)} ms AGO`);
       $('#live-direction').textContent=`LAST ${retained.last_direction.toUpperCase()}`;
       $('#live-confidence').textContent=`${Math.round(retained.last_confidence*100)}% last`;
       this.status('TRACKING','Waiting for a fresh ball detection. Last position is shown with a dashed box.');
-      this.watchStale((result.detection_age_ms||0)+elapsed);
+      this.audio?.setTarget(null);this.lastAudioStatus=null;
+      this.watchStale(age);
     } else {
       clearTimeout(this.staleTimer);
       this.clearTarget();
-      this.status(result.status.toUpperCase(),result.status==='target_lost'?'Target lost. Current direction withheld.':'Searching for a sports ball.');
+      this.lastAudioStatus=null;
+      this.status(result.status==='target_lost'?'TARGET LOST':'SEARCHING',result.status==='target_lost'?'Target lost. Current direction withheld.':'Searching for a fresh sports ball detection.');
     }
+    if(result.target_lost_event&&!target)this.audio?.lost();
     $('#live-age').textContent=result.detection_age_ms==null?'—':`${Math.round(result.detection_age_ms+elapsed)} ms`;
   }
   watchStale(ageMs) {
@@ -139,6 +156,7 @@ export class LiveAssistant {
   clearTarget() {
     this.context.clearRect(0,0,this.overlay.width,this.overlay.height);
     $('#live-direction').textContent='—';$('#live-confidence').textContent='—';
+    this.audio?.setTarget(null);this.lastAudioStatus=null;
   }
   updateMetrics() {
     $('#live-capture-fps').textContent=rateText(this.captureRate);
@@ -158,6 +176,7 @@ export class LiveAssistant {
   stop(message='Assistance stopped.',state='PAUSED') {
     this.running=false;this.runId++;clearTimeout(this.timer);this.timer=null;
     clearTimeout(this.staleTimer);this.staleTimer=null;
+    this.audio?.stop();this.lastAudioStatus=null;
     this.socket?.close();this.socket=null;this.camera?.stop();this.camera=null;
     this.inFlightRun=null;this.clearTarget();this.status(state,message);
     $('#live-candidate').textContent='—';$('#live-age').textContent='—';

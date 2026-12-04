@@ -26,3 +26,13 @@ test('missing target and stopped assistance produce no directional pulse',()=>{
   audio.setTarget({pan:0,direction:'center'}); audio.stop(); audio.pulse();
   assert.equal(count,0);
 });
+
+test('a missed target cancels a queued alignment chime',async()=>{
+  const audio=new AudioEngine();
+  const played=[];
+  audio.context={state:'running'};audio.tone=frequency=>played.push(frequency);
+  audio.confirm();audio.setTarget(null);
+  await new Promise(resolve=>setTimeout(resolve,190));
+  assert.deepEqual(played,[880]);
+  audio.stop();
+});

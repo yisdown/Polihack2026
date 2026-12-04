@@ -62,7 +62,7 @@ test('duplicate loop and late response cannot restart a stopped run',async()=>{
 
 test('frontend clears direction when messages become stale',async()=>{
   const live=new LiveAssistant();live.running=true;live.runId=9;live.staleMs=10;
-  live.render({status:'tracking',target:{bbox:[10,10,40,40],confidence:.8,direction:'left'},
+  live.render({status:'tracking',target:{bbox:[10,10,40,40],confidence:.8,direction:'left',fresh:true},
     track:null,target_lost_event:false,detection_age_ms:0},{width:640,height:360});
   assert.equal(document.querySelector('#live-direction').textContent,'LEFT');
   await new Promise(resolve=>setTimeout(resolve,25));
@@ -70,4 +70,42 @@ test('frontend clears direction when messages become stale',async()=>{
   assert.equal(live.losses,0);
   live.stop();
   assert.equal(document.querySelector('#live-candidate').textContent,'—');
+});
+
+test('live audio follows fresh detections, confirms stable centering once, and stops on misses',()=>{
+  const calls=[];
+  const audio={setTarget:(...args)=>calls.push(['target',...args]),confirm:message=>calls.push(['confirm',message]),lost:()=>calls.push(['lost']),stop:()=>calls.push(['stop'])};
+  const live=new LiveAssistant(audio);live.running=true;live.staleMs=500;
+  const frame={width:640,height:360};
+  const target={bbox:[10,10,40,40],confidence:.8,direction:'left',pan:-.9,fresh:true};
+  live.render({status:'tracking',target,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.deepEqual(calls.at(-1),['target',{pan:-.9,direction:'left'},'ball']);
+  const centered={...target,direction:'center',pan:0};
+  live.render({status:'aligned',target:centered,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  live.render({status:'aligned',target:centered,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.equal(calls.filter(call=>call[0]==='confirm').length,1);
+  assert.match(calls.find(call=>call[0]==='confirm')[1],/camera image/);
+  live.render({status:'tracking',target:null,track:{bbox:[10,10,40,40],age_ms:125,last_direction:'left',last_confidence:.8},target_lost_event:false,detection_age_ms:125},frame);
+  assert.deepEqual(calls.at(-1),['target',null]);
+  live.render({status:'target_lost',target:null,track:null,target_lost_event:true,detection_age_ms:501},frame);
+  assert.equal(calls.filter(call=>call[0]==='lost').length,1);
+  live.stop();
+  assert.equal(calls.filter(call=>call[0]==='stop').length,1);
+});
+
+test('live audio rejects old or nonfresh targets and expires without new frames',async()=>{
+  const calls=[];
+  const audio={setTarget:target=>calls.push(target),stop(){}};
+  const live=new LiveAssistant(audio);live.running=true;live.runId=13;live.staleMs=20;
+  const frame={width:640,height:360};
+  const target={bbox:[10,10,40,40],confidence:.8,direction:'left',pan:-.9,fresh:true};
+  live.render({status:'tracking',target:{...target,fresh:false},track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.equal(calls.at(-1),null);
+  live.render({status:'tracking',target,track:null,target_lost_event:false,detection_age_ms:15},frame,10);
+  assert.equal(calls.at(-1),null);
+  live.render({status:'tracking',target,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.notEqual(calls.at(-1),null);
+  await new Promise(resolve=>setTimeout(resolve,35));
+  assert.equal(calls.at(-1),null);
+  live.stop();
 });

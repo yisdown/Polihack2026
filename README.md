@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project now has a camera-free simulator with stereo cues and a laptop webcam path for local YOLO11 Nano sports-ball detection. An optional local Roboflow soccerball detector is available for comparison. Physical headphone routing and detection with a real ball still need manual verification. Goal markers, live audio guidance, coach workflow, analytics, and mobile HTTPS are roadmap work. The interface labels these features accordingly.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues and a laptop webcam path for local YOLO11 Nano sports-ball detection and live stereo guidance. An optional local Roboflow soccerball detector is available for comparison. Physical headphone routing and detection with a real ball still need manual verification. Goal markers, coach workflow, analytics, and mobile HTTPS are roadmap work. The interface labels these features accordingly.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -65,13 +65,13 @@ Simulation values are synthetic. A centered goal means only that its simulated i
 
 ## Try live football detection
 
-1. Use the laptop browser at `http://127.0.0.1:8000`. Open **Live assistant** and check that the model reports ready.
-2. Press **Start camera**, allow browser camera permission, and show a football to the webcam in steady, even lighting. A green box, confidence, direction, processing time, round-trip time, and frame rates should appear after acquisition.
+1. Select stereo headphones in the operating system. In **Settings**, use the left, center, and right test buttons at a comfortable volume. Use the laptop browser at `http://127.0.0.1:8000`. Open **Live assistant** and check that the model reports ready.
+2. Press **Start camera and audio**, allow browser camera permission, and show a football to the webcam in steady, even lighting. A green box, confidence, direction, processing time, round-trip time, and frame rates should appear after acquisition. Fresh detections produce stereo cues. A stable camera-centered detection produces a confirmation cue; it does not confirm body alignment.
 3. Hold the ball still for 20 seconds. Move it to the left edge, center, and right edge; the box and direction should match the unmirrored preview. A short missed detection shows a dashed **LAST SEEN** box with no fresh direction.
-4. Remove the ball for over 500 ms. The current direction must clear, the state must become **TARGET LOST**, and the loss count must increase once. Put the ball back and check reacquisition.
+4. Remove the ball for over 500 ms. Directional audio must stop, the current direction must clear, the state must become **TARGET LOST**, and the loss count must increase once. Put the ball back and check reacquisition.
 5. In **Settings**, enable the developer debug panel. Check capture, sent, and processed FPS, dropped/throttled counts, candidate confidence, and detection age. Press **Stop assistance** and verify the camera indicator turns off.
 
-The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs inference outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live directional **audio is not connected yet**; that is Milestone 4.
+The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs inference outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live audio uses only fresh detections, and stops on a missed or stale target, connection loss, or Stop assistance. Manual headphone and physical-ball verification remain pending.
 
 Tracking acquires on one observation at confidence 0.40. A previously acquired ball can remain associated at confidence 0.25. A missing frame retains only a visibly dashed last-known box. A fresh direction is withheld until another detection arrives. After 500 ms without a detection, the backend emits a single target-loss event. Center alignment requires 300 ms of fresh, centered observations. These defaults are provisional until checked with real-ball footage. **Best ball candidate** shows the strongest raw ball-class confidence even when no track is active; use it to distinguish thresholding from complete model misses.
 
@@ -83,7 +83,7 @@ For a local YOLO26n comparison without changing code, stop the server and run `B
 
 ## Architecture now
 
-`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, alignment, and loss sounds. The backend loads one detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
+`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, camera-centering, and loss sounds. Live audio receives fresh server tracks only. The backend loads one detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
 
 ## Tests
 
