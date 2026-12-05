@@ -65,19 +65,19 @@ test('mobile camera prefers rear camera and reports actual facing mode',async()=
   }
 });
 
-test('capture reuses canvas size and uses asynchronous JPEG when available',async()=>{
-  const previousDocument=globalThis.document,previousReader=globalThis.FileReader;
+test('capture reuses canvas size and encodes immediately when toBlob is available',()=>{
+  const previousDocument=globalThis.document;
   let resizes=0,draws=0,encodes=0;
   const canvas={_width:0,_height:0,get width(){return this._width;},set width(value){resizes++;this._width=value;},
     get height(){return this._height;},set height(value){resizes++;this._height=value;},
-    getContext:()=>({drawImage(){draws++;}}),toBlob(callback){encodes++;setTimeout(()=>callback({}),0);}};
+    getContext:()=>({drawImage(){draws++;}}),toBlob(){throw new Error('Slow blob encoder must not run');},
+    toDataURL(){encodes++;return 'data:image/jpeg;base64,abc';}};
   globalThis.document={createElement:()=>canvas};
-  globalThis.FileReader=class{readAsDataURL(){this.result='data:image/jpeg;base64,abc';this.onload();}};
   try{
     const camera=new CameraCapture({videoWidth:720,videoHeight:1280},()=>{});
     camera.stream={active:true};
-    assert.equal((await camera.capture({width:960,height:960})).image,'abc');
-    assert.equal((await camera.capture({width:960,height:960})).image,'abc');
+    assert.equal(camera.capture({width:960,height:960}).image,'abc');
+    assert.equal(camera.capture({width:960,height:960}).encoding,'data_url');
     assert.equal(resizes,2);assert.equal(draws,2);assert.equal(encodes,2);
-  }finally{globalThis.document=previousDocument;globalThis.FileReader=previousReader;}
+  }finally{globalThis.document=previousDocument;}
 });

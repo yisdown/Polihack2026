@@ -22,7 +22,7 @@ def build_options(cert: Path, key: Path, port: int = 8443, lan: bool = False) ->
 def football_profile_settings(model: Path) -> dict[str, str]:
     if not model.is_file():
         raise ValueError(f"Football profile needs {model}; download YOLO11 Small weights first")
-    return {"BLINDKICK_MODEL_PATH": str(model), "BLINDKICK_MODEL_SIZE": "960",
+    return {"BLINDKICK_DETECTOR": "yolo", "BLINDKICK_MODEL_PATH": str(model), "BLINDKICK_MODEL_SIZE": "960",
             "BLINDKICK_CAPTURE_WIDTH": "960", "BLINDKICK_CAPTURE_HEIGHT": "960"}
 
 

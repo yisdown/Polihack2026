@@ -150,7 +150,7 @@ export class LiveAssistant {
       const responseGap=this.lastResponseAt==null?null:now-this.lastResponseAt;
       this.lastResponseAt=now;
       this.latestTiming={capture_ms:captureEnd-capturedAt,draw_ms:frame.draw_ms,encode_ms:frame.encode_ms,
-        capture_gap_ms:captureGap,
+        capture_gap_ms:captureGap,encoding:frame.encoding,
         schedule_drift_ms:scheduleDrift,serialization_ms:sentAt-captureEnd,
         round_trip_ms:elapsed,frame_age_ms:frameAge,response_gap_ms:responseGap,
         server_elapsed_ms:result.server_elapsed_ms,decode_ms:result.decode_ms,storage_ms:result.storage_ms,
@@ -372,7 +372,7 @@ export class LiveAssistant {
       `Selected ${fmt((result.target?.confidence??result.candidate_confidence)*100)}%; rejected ${result.candidate_rejection_reason||'—'}; track ${result.track_id??'—'}; misses ${result.consecutive_misses??'—'}`,
       `Smoothed box ${result.target?.bbox?.join(', ')||'—'}; final screen box ${mapped?.map(value=>value.toFixed(1)).join(', ')||'—'}`,
       `Thresholds acquire ${this.acquireConfidence??'—'}, retain ${this.retainConfidence??'—'}; audio ${this.audio?.target?'directional':'silent'}`,
-      `Capture ${fmt(timing.capture_ms)} ms (draw ${fmt(timing.draw_ms)}, encode ${fmt(timing.encode_ms)}); gap ${fmt(timing.capture_gap_ms)} ms; RTT ${fmt(timing.round_trip_ms)} ms; server ${fmt(timing.server_elapsed_ms)} ms (decode ${fmt(timing.decode_ms)}, inference ${fmt(timing.inference_ms)}, latest async storage ${fmt(timing.storage_ms)})`,
+      `Capture ${fmt(timing.capture_ms)} ms (draw ${fmt(timing.draw_ms)}, encode ${fmt(timing.encode_ms)}, ${timing.encoding||'—'}); gap ${fmt(timing.capture_gap_ms)} ms; RTT ${fmt(timing.round_trip_ms)} ms; server ${fmt(timing.server_elapsed_ms)} ms (decode ${fmt(timing.decode_ms)}, inference ${fmt(timing.inference_ms)}, latest async storage ${fmt(timing.storage_ms)})`,
       `Encode/serialize ${fmt(timing.serialization_ms)} ms; schedule drift ${fmt(timing.schedule_drift_ms)} ms; queue ${timing.storage_queue_depth??'—'}; storage errors ${timing.storage_errors??'—'}`,
       `Last capture ${fmt(this.lastCaptureAt)} ms; sent ${fmt(this.lastSentAt)} ms; response ${fmt(this.lastResponseAt)} ms; valid ${fmt(this.lastFreshAt)} ms; next ${fmt(this.scheduledAt)} ms; watchdog deadline ${fmt(this.watchdogDeadline)} ms; watchdog count ${this.watchdogCount}`,
       `Frame ${id}; age ${fmt((result.detection_age_ms??0)+elapsed)} ms; response gap ${fmt(timing.response_gap_ms)} ms; since fresh ${fmt(this.lastFreshAt==null?null:performance.now()-this.lastFreshAt)} ms`,

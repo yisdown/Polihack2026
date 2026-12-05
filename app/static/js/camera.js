@@ -59,19 +59,12 @@ export class CameraCapture {
     if(this.canvas.height!==size.height)this.canvas.height=size.height;
     this.ctx.drawImage(this.video,0,0,this.canvas.width,this.canvas.height);
     const drawnAt=performance.now();
-    const output=image=>({image,width:this.canvas.width,height:this.canvas.height,sourceWidth,sourceHeight,
-      draw_ms:drawnAt-started,encode_ms:performance.now()-drawnAt});
-    if(!this.canvas.toBlob||typeof FileReader==='undefined')
-      return output(this.canvas.toDataURL('image/jpeg',quality).split(',')[1]);
-    return new Promise((resolve,reject)=>{
-      this.canvas.toBlob(blob=>{
-        if(!blob){reject(new Error('Camera JPEG encoding failed.'));return;}
-        const reader=new FileReader();
-        reader.onerror=()=>reject(new Error('Camera JPEG reading failed.'));
-        reader.onload=()=>resolve(output(String(reader.result).split(',')[1]));
-        reader.readAsDataURL(blob);
-      },'image/jpeg',quality);
-    });
+    // The iPhone test showed repeated ~1 s frame ages after the toBlob path
+    // was introduced. Use the earlier immediate encoder while capture timing
+    // is measured per frame; stale responses still cannot drive guidance.
+    const image=this.canvas.toDataURL('image/jpeg',quality).split(',')[1];
+    return {image,width:this.canvas.width,height:this.canvas.height,sourceWidth,sourceHeight,
+      draw_ms:drawnAt-started,encode_ms:performance.now()-drawnAt,encoding:'data_url'};
   }
   stop() {
     this.cancelled=true;
