@@ -3,7 +3,7 @@ const percentage=value=>value==null?'Unavailable':`${(value*100).toFixed(1)}%`;
 const milliseconds=value=>value==null?'Unavailable':`${Math.round(value)} ms`;
 
 export class AnalyticsView {
-  constructor(fetcher=fetch){this.fetcher=fetcher;this.sessions=[];}
+  constructor(fetcher=(...args)=>globalThis.fetch(...args)){this.fetcher=fetcher;this.sessions=[];}
   async refresh(){
     try{
       const response=await this.fetcher('/api/sessions');

@@ -39,3 +39,17 @@ test('analytics error identifies an outdated server response',async()=>{
   assert.match(get('#analytics-status').textContent,/HTTP 501/);
   delete globalThis.location;
 });
+
+test('default fetch keeps the browser global as its receiver',async()=>{
+  const previous=globalThis.fetch;
+  globalThis.fetch=function(url){
+    assert.equal(this,globalThis);
+    assert.equal(url,'/api/sessions');
+    return Promise.resolve({ok:true,json:async()=>({sessions:[]})});
+  };
+  try{
+    const view=new AnalyticsView();
+    await view.refresh();
+    assert.equal(get('#analytics-status').textContent,'No live sessions have been recorded yet.');
+  }finally{globalThis.fetch=previous;}
+});
