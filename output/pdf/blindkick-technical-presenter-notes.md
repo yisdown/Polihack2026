@@ -1,87 +1,89 @@
-# BlindKick AI technical presenter notes
+# BlindKick AI — notițe pentru prezentarea tehnică
 
-Use the first seven slides for the three-minute presentation. Slides 8-16 are reference material for questions. Keep the live demo optional: a failed connection or missed ball must not consume the full talk. The earlier two-page PDF remains a quick handout; the 16-slide PDF is the full technical presentation.
+Primele șapte diapozitive formează prezentarea de **trei minute**. Diapozitivele 8–16 sunt detalii pentru cele **două minute de întrebări**. Demonstrația în direct este opțională: o problemă de cameră sau rețea nu trebuie să consume timpul prezentării. PDF-ul scurt anterior rămâne un rezumat; PDF-ul cu 16 diapozitive este prezentarea tehnică completă.
 
-## The three-minute talk
+## Discursul de trei minute
 
-| Time | Slide | What to say or show |
+| Timp | Diapozitiv | Ce spunem |
 | --- | --- | --- |
-| 0:00-0:25 | 1-2 | "BlindKick is a supervised training prototype for blind and visually impaired football players. It converts the camera's horizontal position of a ball or marked goal into stereo sound. It does not navigate a player or decide whether a shot is safe." Show the three operating modes. |
-| 0:25-0:55 | 3 | "The browser captures a JPEG and sends one frame at a time over a same-origin WebSocket. FastAPI checks the message and runs a shared YOLO sports-ball model plus OpenCV ArUco marker detection. Tracking state is separate for each connection. The browser produces the sound." Trace the arrows. |
-| 0:55-1:25 | 4 | "Each response carries the frame ID, detections and timing. We accept the direction only when the target is fresh. If the response is late or the camera or connection stops, the sound stops. We deliberately favor silence over an old direction." Point to the final age check. |
-| 1:25-2:05 | 5 | Play the ball and goal test sounds. "The football uses a softer two-note cue. A larger image of the ball makes it pulse faster and slightly higher, but that is not distance in metres. The goal uses three descending beeps. Each target has its own left/right stereo pan; Aim Assist alternates the cues. A centered goal gets a separate chime." |
-| 2:05-2:40 | 6 | "We compared Nano and Small on the same 369 samples from four clips of one patterned football. Fresh-track share increased from 71.3% to 88.6%, while median inference rose from 15.8 to 50.5 milliseconds. This is offline track availability, not measured recall or precision." |
-| 2:40-3:00 | 7 | "The core system works in code and automated tests. The main open work is a complete iPhone/AirPods run with a real ball and goalpost markers, plus labeled footage for accuracy. The cloud setup is only a preview." Then stop. |
+| 0:00–0:25 | 1–2 | „BlindKick este un prototip pentru antrenament supravegheat al fotbaliștilor nevăzători sau cu deficiențe de vedere. Transformă poziția orizontală a mingii și a porții marcate în sunet stereo. Nu stabilește dacă deplasarea sau șutul sunt sigure.” Arătăm cele trei moduri. |
+| 0:25–0:55 | 3 | „Navigatorul capturează un JPEG și trimite câte o imagine prin WebSocket. Serverul FastAPI verifică datele, YOLO caută mingea, iar OpenCV citește markerii ArUco. Urmărirea este separată pentru fiecare conexiune; navigatorul generează sunetul.” Urmărim săgețile din diagramă. |
+| 0:55–1:25 | 4 | „Răspunsul conține ID-ul imaginii, detecțiile și duratele etapelor. Folosim direcția doar când observația este recentă. Dacă răspunsul întârzie, camera se oprește sau conexiunea cade, sunetul se oprește. Preferăm liniștea unei direcții vechi.” |
+| 1:25–2:05 | 5 | Redăm cele două sunete din Setări. „Mingea are două note mai blânde. Când apare mai mare în imagine, ritmul și înălțimea cresc, dar aceasta nu este o distanță în metri. Poarta are trei semnale descendente. Fiecare țintă are propria direcție stereo; modul Asistență la țintire alternează sunetele. Poarta centrată produce un sunet distinct de confirmare.” |
+| 2:05–2:40 | 6 | „Am comparat două configurații pe aceleași 369 de imagini din patru clipuri cu aceeași minge. Proporția imaginilor cu țintă urmărită recent a crescut de la 71,3% la 88,6%. Timpul median de inferență a crescut de la 15,8 la 50,5 ms. Aceasta este disponibilitatea urmăririi offline, nu precizie sau rată de detectare măsurată pe imagini etichetate.” |
+| 2:40–3:00 | 7 | „Funcțiile principale sunt implementate și testate automat. Mai trebuie un test complet pe iPhone, cu minge reală, markeri și AirPods, plus imagini etichetate pentru măsurarea detecției. Găzduirea cloud este încă o previzualizare tehnică.” Ne oprim aici. |
 
-### If you demonstrate live
+### Dacă facem o demonstrație în direct
 
-Prepare the local HTTPS server with the measured YOLO11 Small / 960 football profile, the iPhone, AirPods, a football and two printed markers. Confirm `/api/health` reports live vision ready. In Settings, test ball and goal cues at a comfortable volume. In Live assistant, show the ball at left, center and right. Show both markers, enter Aim Assist, remove one target, then press Stop assistance. Confirm silence after losing all targets or pressing Stop. If the camera is unstable, immediately switch to Simulation and say that its positions are synthetic. Do not describe the simulator as live detection.
+Pornim serverul HTTPS local cu configurația măsurată YOLO11 Small / 960, pregătim iPhone, AirPods, mingea și doi markeri tipăriți. Verificăm că `/api/health` indică disponibilitatea viziunii în direct. În Setări, testăm sunetele la volum confortabil. În asistentul în direct, arătăm mingea la stânga, centru și dreapta. Arătăm ambii markeri, activăm Asistență la țintire, ascundem pe rând câte o țintă și apăsăm Oprire. Confirmăm liniștea când țintele dispar sau asistența este oprită. Dacă demonstrația cu camera devine instabilă, trecem imediat la Simulare și spunem clar că pozițiile sunt sintetice.
 
-## Architecture explained
+## Arhitectura explicată
 
-### Browser capture and transport
+### Captură și transport
 
-The browser requests the camera after a user action, draws video to a canvas and JPEG-encodes it. The WebSocket message contains the frame ID, mode, base64 JPEG and optional session ID and capture timestamp. The client permits only one unacknowledged frame. The default configuration limits the server to eight frames per second, JPEGs to 1.5 MB and decoded dimensions to 1280 by 1280 pixels. Duplicate or early frames receive a dropped or throttled response rather than an invented detection. HTTPS is required for phone camera access; the local iPhone setup uses WSS.
+După acțiunea utilizatorului, navigatorul solicită accesul la cameră, desenează imaginea într-un canvas și o codifică JPEG. Mesajul WebSocket conține ID-ul imaginii, modul, JPEG-ul codificat și, opțional, ID-ul sesiunii și momentul capturii. Clientul permite o singură imagine trimisă și încă neconfirmată. Configurația implicită limitează serverul la opt imagini pe secundă, JPEG-ul la 1,5 MB și imaginea decodată la 1280 × 1280 pixeli. Duplicatele sau imaginile trimise prea repede primesc un răspuns de respingere ori limitare. HTTPS și WSS permit accesul la camera telefonului în configurația locală.
 
-### Ball detection and tracking
+### Detecția și urmărirea mingii
 
-YOLO11 is used for the COCO sports-ball class. The default profile is Nano at 640 input; the explicit local football profile uses Small at 960 input. The model emits candidates starting at 0.15 confidence. A strong 0.40 candidate can establish a track; a previously acquired track can retain an associated candidate at 0.25. Association uses box overlap or nearby centers, then direction smoothing and hysteresis reduce left/right jitter. A missing detection can leave a dashed last-seen box for visual context, but no sound. After 500 ms without fresh evidence, the track expires. A stable centered indication takes 300 ms. These thresholds trade availability against false guidance; they are not a calibrated probability of safety.
+YOLO11 detectează clasa COCO „sports ball”. Configurația implicită folosește modelul Nano cu intrare 640; configurația locală explicită pentru fotbal folosește Small cu intrare 960. Modelul raportează candidați de la scorul 0,15. Un candidat cu minimum 0,40 poate iniția urmărirea; o țintă deja urmărită poate păstra un candidat asociat cu minimum 0,25. Asocierea folosește suprapunerea chenarelor sau apropierea centrelor. Netezirea poziției și pragurile cu histerezis reduc oscilația între stânga și dreapta. După o imagine fără detecție, ultimul chenar poate rămâne punctat doar ca indiciu vizual, fără sunet. După 500 ms fără observație recentă, ținta expiră. Confirmarea unei poziții centrate cere 300 ms de observații recente. Aceste praguri sunt alegeri de funcționare, nu probabilități calibrate de siguranță.
 
-### Goal detection and Aim Assist
+### Poarta și Asistența la țintire
 
-OpenCV detects `DICT_4X4_50` ArUco IDs 0 and 1 by default. Both markers must be visible and in left-to-right order. Their image centers define the goal midpoint. The app does not reconstruct 3D goal position, physical orientation or distance. In Aim Assist, ball and goal detection run on the same frame and keep independent tracks. If the ball disappears, goal guidance can continue; if a marker disappears, football guidance can continue. Goal direction itself requires both markers.
+OpenCV caută implicit markerii ArUco din dicționarul `DICT_4X4_50`, cu ID-urile 0 și 1. Ambii trebuie să fie vizibili, în ordine stânga-dreapta. Centrele lor în imagine definesc mijlocul porții. Sistemul nu reconstruiește poziția 3D, orientarea fizică sau distanța. În Asistență la țintire, detecția mingii și a porții rulează pe aceeași imagine, cu stări de urmărire separate. Dacă mingea dispare, sunetul porții poate continua. Dacă lipsește un marker, sunetul mingii poate continua; sunetul porții necesită ambii markeri.
 
-### Audio and failure handling
+### Sunet și oprire sigură
 
-Browser Web Audio creates oscillators, gain envelopes and stereo panners. The ball cue is a soft two-note pulse; the goal cue is three short higher-pitched descending beeps. Aim Assist schedules them without overlap. A centered goal plays one separate chime per centered episode. The apparent ball size affects pulse rate and pitch, not volume, and cannot measure distance. The browser cannot connect AirPods itself; the user selects them in the operating system. Stop assistance, camera loss, tab hiding, connection loss, target loss and stale responses silence directional guidance. Speech-only and mute options exist but still require manual device verification.
+Web Audio creează oscilatoare, contururi de volum și poziționare stereo prin `StereoPannerNode`. Mingea folosește două note blânde, iar poarta trei semnale scurte, descendente și mai înalte. Asistența la țintire le programează fără suprapunere. O poartă centrată stabil produce o confirmare distinctă o singură dată pentru fiecare episod de centrare. Mărimea aparentă a mingii modifică ritmul și înălțimea, nu volumul și nu indică metri reali. Navigatorul nu conectează singur AirPods; utilizatorul le alege în sistemul de operare. Oprirea asistenței, camera închisă, fila ascunsă, conexiunea pierdută, ținta absentă și răspunsurile vechi opresc ghidarea direcțională. Opțiunile de mut și ghidare vocală necesită verificare manuală pe dispozitivul folosit.
 
-### Analytics and privacy
+### Statistici și confidențialitate
 
-The local server stores processed-frame metadata in SQLite: timestamps, mode, confidence, tracking state, timing and explicit manual attempt events through the API. It does not store raw camera frames by default. A bounded asynchronous queue moves SQLite writes off the vision response path; a full queue reports that metadata was skipped. Simulation is excluded from live analytics. The Coach tab was removed from the current interface, so manual shot outcomes are currently API-only. On Vercel, local `/tmp` SQLite is temporary and not shared reliably across instances, so cloud analytics are not durable.
+Serverul local păstrează în SQLite metadate despre imagini procesate: timp, mod, scor, starea urmăririi, durate și evenimente explicite despre încercări introduse prin API. Implicit, nu stochează imaginile brute ale camerei. O coadă limitată mută scrierea în SQLite în afara traseului răspunsului vizual; dacă se umple, lipsa înregistrării este raportată. Simularea nu intră în statisticile de detecție în direct. Fila Coach a fost eliminată din interfața actuală, deci rezultatele manuale ale șuturilor se introduc acum numai prin API. Pe Vercel, baza SQLite din `/tmp` este temporară și nu este comună tuturor instanțelor.
 
-## Evidence and how to phrase it
+## Rezultatele și formularea lor corectă
 
-The 369-frame comparison sampled four local videos of one patterned indoor football at about eight frames per second. It replayed resized and JPEG-encoded frames through the model and tracker. Nano / 640 yielded 69.7% frames with a candidate at or above 0.40, 71.3% fresh-track share, 12.5 target losses per minute and 15.8 ms median inference. Small / 960 yielded 87.3% candidate share, 88.6% fresh-track share, 2.8 target losses per minute and 50.5 ms median inference. The Small profile used larger JPEGs (89.2 KB median versus 47.8 KB). The sample has no independent ground-truth boxes or useful no-ball set. Therefore do not call candidate share or fresh-track share "accuracy," "recall," or "precision." The comparison does not measure live iPhone FPS, Bluetooth latency or field safety.
+Comparația a folosit 369 de imagini eșantionate la aproximativ opt cadre pe secundă din patru videoclipuri locale ale aceleiași mingi de interior, cu model colorat. Imaginile au fost redimensionate, codificate JPEG și rejucate prin model și urmărire. Nano / 640: candidat cu scor ≥0,40 în 69,7% dintre imagini, țintă urmărită recent în 71,3%, 12,5 pierderi ale țintei pe minut și inferență mediană de 15,8 ms. Small / 960: candidat în 87,3%, țintă urmărită recent în 88,6%, 2,8 pierderi pe minut și inferență mediană de 50,5 ms. JPEG-urile au fost mai mari pentru Small: mediană 89,2 KB față de 47,8 KB.
 
-A separate warmed 30-frame WebSocket replay measured a small round-trip difference after metadata writes moved to a queue: 39.4 ms median with analytics in the earlier inline-write version, 34.6 ms in the queued version. Different runs may have CPU variability. The justified engineering claim is that the current response path no longer waits for each SQLite write. This local replay excludes camera capture, Wi-Fi, display and sound.
+Imaginile nu au chenare etichetate independent și nu includ un set util de scene fără minge. **Nu numim aceste procente „acuratețe”, „precizie” sau „recall”.** Comparația nu măsoară FPS-ul în direct pe iPhone, întârzierea Bluetooth sau siguranța pe teren.
 
-At the last full test run, 50 Python and 49 JavaScript tests passed. They cover direction boundaries, tracking, goal detection, marker generation, WebSocket behavior, audio, mobile preview mapping, sessions and safety stop behavior. Automated mocks and synthetic frames do not establish real-world recall or perceived AirPods direction.
+O rejucare separată, de 30 de imagini după încălzirea aplicației, a măsurat timpul median dus-întors prin WebSocket: 39,4 ms cu scrierea statisticilor în răspunsul vechi și 34,6 ms cu noua coadă. Între rulări poate exista variație de CPU. Concluzia tehnică sigură este că răspunsul nu mai așteaptă fiecare scriere SQLite. Acest test local exclude camera, Wi-Fi, afișarea și sunetul.
 
-## Mistakes and fixes to explain honestly
+La ultima rulare completă au trecut **50 de teste Python și 49 JavaScript**. Acestea acoperă pragurile direcției, urmărirea, poarta, generarea markerilor, WebSocket, sunetul, suprapunerea mobilă, sesiunile și oprirea sigură. Testele sintetice nu demonstrează rata de detectare în lumea reală sau direcția percepută prin AirPods.
 
-1. **Roboflow access and model fit.** The optional soccerball model initially produced 401 access failures and was reported to work worse in the first live comparison. We kept local YOLO as the default. We have not proved Roboflow is universally worse; that first comparison lacked a controlled labeled test.
-2. **Candidate versus guidance.** A visible 40%+ candidate was not always accepted by the tracker. Diagnostics now separate model candidate confidence, selected target, association rejection and watchdog state. A high candidate score alone does not mean valid audio guidance.
-3. **Portrait preview alignment.** Camera preview dimensions, processed JPEG coordinates and overlay CSS dimensions differed on mobile. We now map boxes from decoded JPEG coordinates through the preview's contain scale and offsets. A physical portrait and landscape retest remains open.
-4. **Stale iPhone frames.** One debug report showed 17 of 26 frames beyond the 500 ms freshness limit, some near 1,000 ms of age, at about 2.3 processed frames per second. The displayed server round trip was only 27 ms on one frame, so server inference alone cannot explain the whole gap. We restored immediate JPEG encoding from a later asynchronous path and added capture, encode, schedule, network and watchdog timing. This was a targeted rollback, not a proof of root cause for every delayed frame.
-5. **Session writes on the response path.** SQLite used to add latency directly to each result. A bounded metadata queue now decouples writes. It preserves safety behavior if analytics fails, while making skipped writes visible.
-6. **Presentation focus.** The Coach tab and its controls were removed because they distracted from the core ball, goal and audio demonstration. The supervised-use requirement remains; no camera result authorizes movement or a shot.
+## Greșeli și corecții — cum le explicăm sincer
 
-## Limits and next experiments
+1. **Roboflow și potrivirea modelului.** Modelul opțional a dat inițial erori de acces 401 și a părut mai slab în prima comparație în direct. Am păstrat YOLO local ca alegere implicită. Nu am demonstrat că Roboflow este universal mai slab; comparația inițială nu a fost un test controlat, etichetat.
+2. **Candidat versus ghidare.** Un candidat peste 40% nu a fost acceptat mereu de urmărire. Diagnostic afișează separat scorul candidatului, ținta selectată, motivul respingerii și starea mecanismului care oprește rezultatele vechi. Un scor mare nu garantează sunet valid.
+3. **Alinierea pe ecranul vertical.** Dimensiunile previzualizării, coordonatele JPEG și dimensiunile stratului desenat diferă pe telefon. Acum mapăm chenarele din imaginea decodată la scara și deplasarea previzualizării. Un test fizic în orientare verticală și orizontală rămâne de făcut.
+4. **Imagini vechi pe iPhone.** Un raport arăta 17 din 26 de imagini peste limita de 500 ms, unele aproape de 1.000 ms, la circa 2,3 imagini procesate pe secundă. Într-un cadru, timpul de rețea și server afișat era numai 27 ms; inferența singură nu explică întregul decalaj. Am revenit la codificarea JPEG imediată și am adăugat durate pentru captură, codificare, programare, rețea și verificarea vechimii. Este o corecție țintită, nu dovada cauzei tuturor întârzierilor.
+5. **Scrierea sesiunilor pe traseul răspunsului.** SQLite adăuga întârziere direct la fiecare rezultat. Coada limitată separă scrierile. Dacă statisticile eșuează, oprirea ghidării rămâne funcțională, iar pierderile de metadate sunt vizibile.
+6. **Concentrarea prezentării.** Fila Coach a fost eliminată deoarece distrăgea de la demonstrația cu minge, poartă și sunet. Cerința de antrenament supravegheat rămâne.
 
-- Run a 60-second stationary-ball iPhone session with the intended Small / 960 profile and export the metadata log. Record capture FPS, processed FPS, frame age, round trip, watchdog count, missed candidates and accepted tracks. Repeat with slow motion, partial obstruction, full removal and reintroduction.
-- Independently label ball and no-ball frames from varied scenes. Measure recall, precision, false-positive rate, box IoU and left/center/right accuracy before claiming detection quality. The proposed 95% stationary and 90% slowly moving recall targets remain unverified.
-- Test marker placement on real goalposts and AirPods pan on the actual device with a guide. Verify camera orientation, frame boxes, mute, speech-only and Stop behavior.
-- Keep Vercel as a technical preview until the large-function build, WebSocket latency, authentication, deployment protection, cloud-processing disclosure and durable session database are verified. A cloud deployment changes where camera frames are sent; the current local-processing UI copy would need to reflect that.
-- Review Ultralytics model licensing before commercial distribution.
+## Limite și următoarele experimente
 
-## Two-minute Q&A answers
+- Facem un test de 60 s cu minge staționară pe iPhone, folosind Small / 960, și exportăm jurnalul de metadate. Măsurăm capturile și procesările pe secundă, vechimea imaginilor, timpul dus-întors, opririle pentru imagini vechi, candidații ratați și urmăririle acceptate. Repetăm cu mișcare lentă, obstacol parțial, ascundere completă și reapariție.
+- Etichetăm independent imagini cu și fără minge, din medii diferite. Măsurăm rata de detectare, precizia, alarmele false, suprapunerea chenarelor și corectitudinea stânga/centru/dreapta. Țintele propuse de 95% pentru minge staționară și 90% pentru minge în mișcare lentă sunt încă neverificate.
+- Testăm markerii montați pe o poartă reală și direcția percepută prin AirPods, pe dispozitivul final, cu un ghid. Verificăm orientarea camerei, chenarele, opțiunile mut și voce, și butonul Oprire.
+- Tratăm Vercel ca previzualizare până verificăm dimensiunea funcțiilor, latența WebSocket, autentificarea, protejarea găzduirii, informarea privind procesarea în cloud și stocarea persistentă. În cloud, imaginile părăsesc telefonul; textul actual despre procesarea locală trebuie actualizat.
+- Verificăm licența modelului Ultralytics înaintea distribuirii comerciale.
 
-**How accurate is it?** "Our measured result is 88.6% offline fresh-track share on 369 samples from one ball. We cannot yet state recall or precision. We need labeled positive and negative footage."
+## Răspunsuri pentru cele două minute de întrebări
 
-**Why YOLO and ArUco?** "The ball varies in position and appearance, so object detection supplies candidates. The goalposts carry known printed IDs, so markers give explicit left and right references. Both still require fresh observations."
+**Cât de precis este?** „Am măsurat 88,6% imagini cu țintă urmărită recent într-un test offline pe 369 de imagini ale unei singure mingi. Nu putem declara încă precizia sau rata reală de detectare. Avem nevoie de imagini pozitive și negative etichetate.”
 
-**Why does guidance sometimes stop even when a ball appears on screen?** "A camera preview is ahead of the processed response. A candidate may be below the tracker threshold, fail association, or arrive too late. We stop audio after 500 ms because an old direction can be misleading."
+**De ce YOLO și ArUco?** „Mingea poate apărea în multe poziții, deci detectorul propune candidați. Markerii cu ID cunoscut arată explicit partea stângă și dreaptă a porții. Ambele necesită observații recente.”
 
-**Does the sound tell the player how far away the ball is?** "No. The larger image makes the cue faster and slightly higher, but zoom, camera angle and ball size affect image size. It is only a relative cue."
+**De ce se oprește sunetul când mingea apare pe ecran?** „Previzualizarea camerei poate fi înaintea răspunsului procesat. Candidatul poate fi sub prag, poate să nu corespundă țintei urmărite sau poate ajunge prea târziu. După 500 ms oprim sunetul deoarece direcția veche poate induce în eroare.”
 
-**Can it replace a coach or guide?** "No. It does not detect obstacles, body alignment or shot safety. Training remains supervised."
+**Sunetul indică distanța?** „Nu. O minge aparent mai mare accelerează ritmul și ridică puțin tonul. Zoomul, unghiul și mărimea mingii schimbă dimensiunea din imagine. Este doar un indiciu relativ.”
 
-**Is it hosted?** "A Vercel preview configuration is in Git, but a live deployment has not been validated. Cloud analytics need durable storage and camera-data disclosure before release."
+**Poate înlocui antrenorul sau ghidul?** „Nu. Nu detectează obstacole, alinierea corpului sau siguranța șutului. Antrenamentul rămâne supravegheat.”
 
-## Source map
+**Este găzduit online?** „Configurația Vercel există în Git, dar o lansare în direct nu a fost validată. Stocarea statisticilor și informarea privind datele camerei trebuie rezolvate înainte de lansare.”
 
-- Product and measured results: [README.md](../../README.md), [ROADMAP.md](../../ROADMAP.md).
-- Server and WebSocket: [app/main.py](../../app/main.py), [app/config.py](../../app/config.py), [app/vision/frames.py](../../app/vision/frames.py).
-- Ball and goal logic: [app/vision/ball_detector.py](../../app/vision/ball_detector.py), [app/vision/tracker.py](../../app/vision/tracker.py), [app/vision/goal_detector.py](../../app/vision/goal_detector.py), [app/vision/processor.py](../../app/vision/processor.py).
-- Browser pipeline: [app/static/js/camera.js](../../app/static/js/camera.js), [app/static/js/websocket.js](../../app/static/js/websocket.js), [app/static/js/live.js](../../app/static/js/live.js), [app/static/js/audio.js](../../app/static/js/audio.js).
-- Tests: [tests/](../../tests/).
+## Cod și documentație de referință
+
+- Produs și măsurători: [README.md](../../README.md), [ROADMAP.md](../../ROADMAP.md).
+- Server și WebSocket: [app/main.py](../../app/main.py), [app/config.py](../../app/config.py), [app/vision/frames.py](../../app/vision/frames.py).
+- Minge și poartă: [app/vision/ball_detector.py](../../app/vision/ball_detector.py), [app/vision/tracker.py](../../app/vision/tracker.py), [app/vision/goal_detector.py](../../app/vision/goal_detector.py), [app/vision/processor.py](../../app/vision/processor.py).
+- Navigator: [app/static/js/camera.js](../../app/static/js/camera.js), [app/static/js/websocket.js](../../app/static/js/websocket.js), [app/static/js/live.js](../../app/static/js/live.js), [app/static/js/audio.js](../../app/static/js/audio.js).
+- Teste: [tests/](../../tests/).
