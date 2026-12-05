@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from app.config import Config
 from app.main import app
 from app.vision.frames import decode_frame
+from app.vision.ball_detector import BallCandidate
 from app.vision.goal_detector import GoalDetector, GoalTracker
 from app.vision.processor import VisionProcessor
 from scripts.generate_markers import generate
@@ -72,12 +73,29 @@ def test_goal_direction_uses_marker_midpoint_in_image():
 
 
 def test_goal_processor_skips_ball_model_and_reports_two_markers():
-    frame = decode_frame(payload(marker_frame(), "aim"))
+    frame = decode_frame(payload(marker_frame(), "goal"))
     result = VisionProcessor(None).process(frame)
-    assert result["mode"] == "aim"
+    assert result["mode"] == "goal"
     assert result["marker_count"] == 2
     assert result["target"]["type"] == "goal"
     assert result["target"]["fresh"] is True
+
+
+def test_aim_processor_tracks_ball_and_goal_independently():
+    class FakeBallDetector:
+        def candidates(self, image):
+            return [BallCandidate((270, 230, 310, 270), .87)]
+
+    processor = VisionProcessor(FakeBallDetector())
+    both = processor.process(decode_frame(payload(marker_frame(), "aim")))
+    assert both["target"]["type"] == "goal"
+    assert both["ball_target"]["type"] == "ball"
+    assert both["ball_target"]["confidence"] == .87
+    assert both["candidate_count"] == 1
+    assert both["marker_count"] == 2
+    missing_goal = processor.process(decode_frame(payload(marker_frame(right=False), "aim")))
+    assert missing_goal["target"] is None
+    assert missing_goal["ball_target"]["type"] == "ball"
 
 
 def test_goal_mode_websocket_works_without_yolo_model():
@@ -89,6 +107,8 @@ def test_goal_mode_websocket_works_without_yolo_model():
             assert client.get("/api/health").json()["live_vision"] is False
             assert "<svg" in client.get("/api/goal-marker/left.svg").text
             with client.websocket_connect("/ws/vision") as socket:
+                socket.send_json(payload(marker_frame(), "aim"))
+                assert "model is unavailable" in socket.receive_json()["error"]
                 socket.send_json(payload(marker_frame(), "goal"))
                 result = socket.receive_json()
                 assert result["marker_count"] == 2

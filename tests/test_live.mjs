@@ -138,3 +138,26 @@ test('one visible goal marker remains drawn while direction is withheld',()=>{
   assert.deepEqual(labels,['LEFT ID 0']);
   assert.equal(document.querySelector('#live-direction').textContent,'—');
 });
+
+test('aim assist draws ball and goal while audio follows only the goal',()=>{
+  const calls=[];
+  const audio={setTarget:(...args)=>calls.push(args),confirm(){},lost(){},stop(){}};
+  const live=new LiveAssistant(audio);live.mode='aim';live.running=true;
+  const boxes=[];live.box=(bbox,retained,label)=>boxes.push(label);
+  const frame={width:640,height:360};
+  const ball={type:'ball',fresh:true,bbox:[270,230,310,270],confidence:.87,direction:'left',pan:-.7};
+  const goal={type:'goal',fresh:true,center:[320,170],direction:'center',pan:0};
+  const result={mode:'aim',status:'tracking',target:goal,markers:[{id:0,bbox:[80,130,159,209]},{id:1,bbox:[480,130,559,209]}],
+    ball_target:ball,ball_track:null,ball_detection_age_ms:0,candidate_count:1,max_candidate_confidence:.87,
+    target_lost_event:false,detection_age_ms:0};
+  live.render(result,frame);
+  assert.ok(boxes.some(label=>label.startsWith('BALL 87%')));
+  assert.ok(boxes.includes('GOAL CENTER'));
+  assert.equal(document.querySelector('#live-aim-ball').textContent,'Tracked 87%');
+  assert.deepEqual(calls.at(-1),[{pan:0,direction:'center'},'goal']);
+  boxes.length=0;
+  live.render({...result,target:null,status:'target_lost',markers:[result.markers[0]]},frame);
+  assert.ok(boxes.some(label=>label.startsWith('BALL 87%')));
+  assert.equal(document.querySelector('#live-direction').textContent,'—');
+  live.stop();
+});

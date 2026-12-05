@@ -135,7 +135,7 @@ async def vision(websocket: WebSocket):
                 mode = payload.get("mode")
                 if mode not in {"ball", "goal", "aim"}:
                     raise FrameError("mode must be ball, goal, or aim")
-                if mode == "ball" and detector is None:
+                if mode in {"ball", "aim"} and detector is None:
                     raise FrameError("Live ball model is unavailable")
                 now_ms = monotonic() * 1000
                 if frame_id is not None and frame_id <= last_frame_id:

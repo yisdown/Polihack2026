@@ -19,9 +19,17 @@ export class LiveAssistant {
     try {
       const response=await fetch('/api/health');const data=await response.json();
       const name=data.detector==='roboflow'?'Roboflow soccerball':`YOLO ${data.model_name||'sports-ball'}`;
-      const goalMode=$('#live-mode').value==='goal'||$('#live-mode').value==='aim';
-      $('#model-status').textContent=goalMode?'ArUco goal-marker detection is available locally. Both printed markers are required.':data.live_vision?`${name} model ready for local detection.`:`${name} model unavailable. ${data.model_error||'Check server logs.'}`;
-      $('#live-start').disabled=goalMode?!data.goal_vision:!data.live_vision;
+      const mode=$('#live-mode').value;
+      if(mode==='goal'){
+        $('#model-status').textContent='ArUco goal-marker detection is available locally. Both printed markers are required.';
+        $('#live-start').disabled=!data.goal_vision;
+      }else if(mode==='aim'){
+        $('#model-status').textContent=data.live_vision&&data.goal_vision?`${name} and ArUco goal markers ready for Aim assist.`:`Aim assist needs both the ball model and goal markers. ${data.model_error||'Check server logs.'}`;
+        $('#live-start').disabled=!(data.live_vision&&data.goal_vision);
+      }else{
+        $('#model-status').textContent=data.live_vision?`${name} model ready for local detection.`:`${name} model unavailable. ${data.model_error||'Check server logs.'}`;
+        $('#live-start').disabled=!data.live_vision;
+      }
     } catch {$('#model-status').textContent='Cannot reach the local vision server.';$('#live-start').disabled=true;}
   }
   async start() {
@@ -30,6 +38,7 @@ export class LiveAssistant {
     this.running=true;this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
     this.mode=$('#live-mode').value||'ball';
     $('#live-candidate-label').textContent=this.mode==='ball'?'Best ball candidate':'Goal markers';
+    $('#live-aim-ball').textContent='—';
     this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
@@ -53,7 +62,7 @@ export class LiveAssistant {
       await socket.connect();
       await camera.start({width:this.captureWidth});
       if(this.runId!==run){camera.stop();socket.close();return;}
-      this.status('SEARCHING',this.mode==='ball'?'Camera active. Searching for a sports ball.':'Camera active. Searching for both goalpost markers.');
+      this.status('SEARCHING',this.mode==='ball'?'Camera active. Searching for a sports ball.':this.mode==='aim'?'Camera active. Searching for a ball and both goalpost markers.':'Camera active. Searching for both goalpost markers.');
       this.schedule(run,0);
     } catch(error) {if(this.runId===run)this.stop(error.message,'ERROR');else{camera.stop();socket.close();}}
   }
@@ -91,7 +100,7 @@ export class LiveAssistant {
         $('#live-candidate').textContent=this.mode==='ball'?(result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None'):`${result.marker_count??0} / 2`;
         if(elapsed>this.staleMs){
           this.dropped++;
-          this.clearTarget();this.status('SEARCHING','Vision response became stale; current direction withheld.');
+          this.clearTarget();$('#live-aim-ball').textContent='—';this.status('SEARCHING','Vision response became stale; current direction withheld.');
           this.addDebug(`frame ${id}: stale response ${Math.round(elapsed)} ms`);
         } else {
           this.render(result,frame,elapsed);
@@ -142,6 +151,20 @@ export class LiveAssistant {
       const side=marker.id===this.leftMarkerId?'LEFT':marker.id===this.rightMarkerId?'RIGHT':'OTHER';
       this.box(marker.bbox,false,`${side} ID ${marker.id}`);
     }
+    if(this.mode==='aim'){
+      const ballAge=(result.ball_detection_age_ms??0)+elapsed;
+      const ball=result.ball_target?.fresh===true&&ballAge<this.staleMs?result.ball_target:null;
+      const lastBall=!ball&&ballAge<this.staleMs?result.ball_track:null;
+      if(ball){
+        this.box(ball.bbox,false,`BALL ${Math.round(ball.confidence*100)}%`);
+        $('#live-aim-ball').textContent=`Tracked ${Math.round(ball.confidence*100)}%`;
+      }else if(lastBall){
+        this.box(lastBall.bbox,true,'BALL LAST SEEN');
+        $('#live-aim-ball').textContent='Last seen';
+      }else{
+        $('#live-aim-ball').textContent=result.candidate_count?`Candidate ${Math.round(result.max_candidate_confidence*100)}%`:'None';
+      }
+    }
     if(result.target_lost_event&&!target)this.audio?.lost();
     $('#live-age').textContent=result.detection_age_ms==null?'—':`${Math.round(result.detection_age_ms+elapsed)} ms`;
   }
@@ -151,7 +174,7 @@ export class LiveAssistant {
     const run=this.runId;
     this.staleTimer=setTimeout(()=>{
       if(this.running&&this.runId===run){
-        this.clearTarget();$('#live-candidate').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
+        this.clearTarget();$('#live-candidate').textContent='—';$('#live-aim-ball').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
         this.status('SEARCHING','Latest detection is stale; current direction withheld.');
       }
     },Math.max(0,this.staleMs-ageMs));
@@ -191,6 +214,6 @@ export class LiveAssistant {
     this.audio?.stop();this.lastAudioStatus=null;
     this.socket?.close();this.socket=null;this.camera?.stop();this.camera=null;
     this.inFlightRun=null;this.clearTarget();this.status(state,message);
-    $('#live-candidate').textContent='—';$('#live-age').textContent='—';
+    $('#live-candidate').textContent='—';$('#live-aim-ball').textContent='—';$('#live-age').textContent='—';
   }
 }
