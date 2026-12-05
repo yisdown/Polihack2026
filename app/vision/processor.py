@@ -8,18 +8,20 @@ from app.vision.goal_detector import GoalDetector, GoalTracker
 
 
 class VisionProcessor:
-    def __init__(self, detector):
+    def __init__(self, detector, config=CONFIG, clock=perf_counter):
         self.detector = detector
-        self.tracker = BallTracker(CONFIG)
-        self.goal_detector = GoalDetector(CONFIG)
-        self.goal_tracker = GoalTracker(CONFIG)
+        self.config = config
+        self.clock = clock
+        self.tracker = BallTracker(config)
+        self.goal_detector = GoalDetector(config)
+        self.goal_tracker = GoalTracker(config)
         self.mode = None
 
     def process(self, frame):
         started = perf_counter()
         if frame.mode != self.mode:
-            self.tracker = BallTracker(CONFIG)
-            self.goal_tracker = GoalTracker(CONFIG)
+            self.tracker = BallTracker(self.config)
+            self.goal_tracker = GoalTracker(self.config)
             self.mode = frame.mode
         ball_result = None
         inference_ms = None
@@ -29,7 +31,7 @@ class VisionProcessor:
             inference_started = perf_counter()
             candidates = self.detector.candidates(frame.image)
             inference_ms = round((perf_counter() - inference_started) * 1000, 1)
-            ball_result = self.tracker.update(candidates, frame.width, perf_counter() * 1000)
+            ball_result = self.tracker.update(candidates, frame.width, self.clock() * 1000)
             extra = {"candidate_count": len(candidates),
                      "max_candidate_confidence": round(max((item.confidence for item in candidates), default=0.0), 4),
                      "raw_candidates": [{"bbox": list(item.bbox), "confidence": round(item.confidence, 4)}
@@ -40,7 +42,7 @@ class VisionProcessor:
             result = ball_result
         else:
             detection = self.goal_detector.detect(frame.image)
-            result = self.goal_tracker.update(detection, frame.width, perf_counter() * 1000)
+            result = self.goal_tracker.update(detection, frame.width, self.clock() * 1000)
             if frame.mode == "aim":
                 extra.update({"ball_target": ball_result["target"],
                               "ball_track": ball_result["track"],
@@ -49,7 +51,7 @@ class VisionProcessor:
         response = {"frame_id": frame.frame_id, "mode": frame.mode, **result,
                     "frame_width": frame.width, "frame_height": frame.height,
                     "captured_at_ms": frame.captured_at_ms,
-                    "model_input_size_requested": CONFIG.model_input_size if frame.mode in {"ball", "aim"} else None,
+                    "model_input_size_requested": self.config.model_input_size if frame.mode in {"ball", "aim"} else None,
                     "processing_ms": round((perf_counter() - started) * 1000, 1),
                     "inference_ms": inference_ms, **extra}
         for key in ("target", "track", "ball_target", "ball_track"):

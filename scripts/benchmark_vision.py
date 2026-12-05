@@ -2,6 +2,8 @@
 
 import argparse
 import csv
+import json
+from collections import Counter
 from dataclasses import dataclass
 from math import ceil
 from pathlib import Path
@@ -17,7 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.config import Config
 from app.guidance.direction import direction_for_pan
 from app.vision.ball_detector import BallCandidate, _iou
-from app.vision.tracker import BallTracker
+from app.vision.frames import Frame
+from app.vision.processor import VisionProcessor
 
 
 @dataclass(frozen=True)
@@ -120,7 +123,15 @@ def evaluate(samples, model_path, args, labels=None):
         raise ValueError(f"Model {model_path} has no class named {args.ball_class!r}")
     config = Config(confidence_threshold=args.acquire, retention_confidence_threshold=args.retain,
                     target_acquisition_frames=args.acquisition_frames, stale_timeout_ms=args.loss_ms)
-    trackers = {}
+    processors = {}
+    clock_ms = [0.0]
+    class PrecomputedDetector:
+        candidates_now = []
+        def candidates(self, _image):
+            return self.candidates_now
+    detector = PrecomputedDetector()
+    rejection_reasons = Counter()
+    frame_log = []
     times, confidences, jpeg_sizes = [], [], []
     detected = tracked = losses = 0
     tp = fp = fn = positive = negative = direction_correct = direction_total = valid_tracks = negative_fp_frames = 0
@@ -140,8 +151,20 @@ def evaluate(samples, model_path, args, labels=None):
         strongest = max((candidate.confidence for candidate in candidates), default=0.0)
         confidences.append(strongest)
         detected += strongest >= args.acquire
-        tracker = trackers.setdefault(sample.source, BallTracker(config))
-        state = tracker.update(candidates, image.shape[1], sample.at_ms)
+        clock_ms[0] = sample.at_ms
+        processor = processors.setdefault(sample.source,
+            VisionProcessor(detector, config, clock=lambda: clock_ms[0] / 1000))
+        detector.candidates_now = candidates
+        state = processor.process(Frame(sample.index, "ball", image, image.shape[1], image.shape[0]))
+        if state["candidate_rejection_reason"]:
+            rejection_reasons[state["candidate_rejection_reason"]] += 1
+        if args.frame_log:
+            frame_log.append({"model": model_path, "source": sample.source, "frame_index": sample.index,
+                "at_ms": round(sample.at_ms, 1), "candidates": state["raw_candidates"],
+                "max_candidate_confidence": state["max_candidate_confidence"],
+                "inference_ms": round(times[-1], 1), "status": state["status"],
+                "accepted": state["target"] is not None, "rejection_reason": state["candidate_rejection_reason"],
+                "track_id": state["track_id"], "detection_age_ms": state["detection_age_ms"]})
         tracked += state["target"] is not None
         losses += state["target_lost_event"]
         last_time[sample.source] = sample.at_ms
@@ -189,6 +212,7 @@ def evaluate(samples, model_path, args, labels=None):
               "median_confidence": round(median(confidences), 4),
               "median_inference_ms": round(median(times), 1), "p95_inference_ms": round(percentile(times, .95), 1),
               "median_jpeg_bytes": round(median(jpeg_sizes))}
+    report["candidate_rejection_reasons"] = dict(rejection_reasons)
     if labels is not None:
         report.update({"positive_frames": positive, "negative_frames": negative,
                        "recall_iou50": round(tp / positive, 4) if positive else None,
@@ -201,6 +225,10 @@ def evaluate(samples, model_path, args, labels=None):
                            if direction_total else None,
                        "mean_completed_interruption_ms": round(mean(interruptions), 1) if interruptions else None,
                        "mean_reacquisition_ms": round(mean(interruptions), 1) if interruptions else None})
+    if args.frame_log:
+        with args.frame_log.open("a", encoding="utf-8") as file:
+            for entry in frame_log:
+                file.write(json.dumps(entry) + "\n")
     return report
 
 
@@ -221,6 +249,7 @@ def main():
     parser.add_argument("--acquisition-frames", type=int, default=1)
     parser.add_argument("--loss-ms", type=int, default=500)
     parser.add_argument("--labels", type=Path, help="CSV: source,frame_index,x1,y1,x2,y2; normalized box or blank for no ball")
+    parser.add_argument("--frame-log", type=Path, help="Write metadata-only JSONL for each sampled frame")
     args = parser.parse_args()
     if (args.frames < 1 or args.sample_every_seconds <= 0 or
             not 160 <= args.capture_width <= 1280 or not 160 <= args.capture_height <= 1280 or
@@ -229,6 +258,8 @@ def main():
     if args.device == "mps" and not torch.backends.mps.is_available():
         parser.error("MPS is unavailable on this installation")
     labels = load_labels(args.labels)
+    if args.frame_log:
+        args.frame_log.write_text("", encoding="utf-8")
     for model_path in args.model or ["yolo11n.pt"]:
         print(evaluate(load_frames(args.sources, args.frames, args.sample_every_seconds), model_path, args, labels))
     if labels is None:

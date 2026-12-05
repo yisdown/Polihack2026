@@ -21,6 +21,7 @@ from app.vision.processor import VisionProcessor
 from app.vision.rate_limit import FrameRateLimiter
 from app.vision.roboflow_detector import load_roboflow_detector
 from app.sessions import SessionFinished, SessionNotFound, SessionStore
+from app.session_recorder import SessionRecorder
 from scripts.generate_markers import marker_svg
 
 STATIC = Path(__file__).parent / "static"
@@ -42,6 +43,8 @@ def load_detector():
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
+    application.state.recorder = SessionRecorder(STORE)
+    application.state.recorder.start()
     application.state.detector = None
     application.state.model_error = None
     try:
@@ -49,7 +52,10 @@ async def lifespan(application: FastAPI):
     except Exception as error:
         # Simulation remains usable if weights cannot be downloaded or loaded.
         application.state.model_error = str(error)
-    yield
+    try:
+        yield
+    finally:
+        await application.state.recorder.close()
 
 
 app = FastAPI(title=CONFIG.app_name, version="0.7.0", lifespan=lifespan)
@@ -135,9 +141,10 @@ def record_session_event(session_id: str, event: AttemptEvent):
 
 
 @app.post("/api/sessions/{session_id}/finish")
-def finish_session(session_id: str):
+async def finish_session(session_id: str):
     try:
-        return STORE.finish(session_id)
+        await app.state.recorder.flush()
+        return await asyncio.to_thread(STORE.finish, session_id)
     except SessionNotFound as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
@@ -214,15 +221,17 @@ async def vision(websocket: WebSocket):
                 limiter.admit(now_ms)
                 last_frame_id = frame.frame_id
                 result = await asyncio.to_thread(processor.process, frame)
-                storage_started = monotonic()
                 if bound_session_id is not None:
-                    try:
-                        await asyncio.to_thread(STORE.record_frame, bound_session_id, result)
+                    if app.state.recorder.submit(bound_session_id, result):
                         session_recorded = True
-                    except (SessionNotFound, SessionFinished, sqlite3.Error):
-                        result["session_recording_error"] = "Session metadata could not be saved"
+                    else:
+                        result["session_recording_error"] = "Session metadata queue full; some analytics frames were skipped"
                 result["decode_ms"] = round(decode_ms, 1)
-                result["storage_ms"] = round((monotonic() - storage_started) * 1000, 1)
+                result["storage_ms"] = app.state.recorder.last_write_ms
+                result["storage_queue_depth"] = app.state.recorder.queue.qsize()
+                result["storage_errors"] = app.state.recorder.errors
+                if bound_session_id is not None and app.state.recorder.errors:
+                    result["session_recording_error"] = "Some session metadata could not be saved"
                 result["server_elapsed_ms"] = round((monotonic() - received_at) * 1000, 1)
                 result["next_frame_after_ms"] = round(limiter.remaining_ms(monotonic() * 1000), 1)
                 await websocket.send_json(result)
@@ -233,6 +242,7 @@ async def vision(websocket: WebSocket):
     finally:
         if bound_session_id is not None and session_recorded:
             try:
+                await app.state.recorder.flush()
                 await asyncio.to_thread(STORE.finish, bound_session_id)
             except (SessionNotFound, sqlite3.Error):
                 pass

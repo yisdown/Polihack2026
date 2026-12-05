@@ -99,7 +99,8 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
                 assert result["frame_id"] == 1
                 assert result["target"]["type"] == "ball"
                 assert result["decode_ms"] >= 0
-                assert result["storage_ms"] >= 0
+                assert result["storage_ms"] is None
+                assert result["storage_queue_depth"] == 0
                 assert result["server_elapsed_ms"] >= result["decode_ms"]
                 socket.send_json(jpeg_payload())
                 assert socket.receive_json()["status"] == "dropped"

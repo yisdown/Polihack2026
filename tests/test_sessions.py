@@ -3,6 +3,7 @@
 import base64
 import sqlite3
 import time
+from threading import Event
 from unittest.mock import patch
 
 import cv2
@@ -131,3 +132,35 @@ def test_session_api_and_websocket_write_metadata(tmp_path):
             assert client.get("/api/sessions").json()["sessions"][0]["id"] == session_id
             assert client.get(f"/api/sessions/{session_id}").json()["shot_accuracy"] == 1.0
             assert client.get("/api/sessions/not-found").status_code == 404
+
+
+def test_vision_response_does_not_wait_for_sqlite_write(tmp_path):
+    entered, release = Event(), Event()
+
+    class SlowStore(SessionStore):
+        def record_frame(self, session_id, result):
+            entered.set()
+            release.wait(timeout=2)
+            return super().record_frame(session_id, result)
+
+    class FakeDetector:
+        def candidates(self, image):
+            return [BallCandidate((10, 10, 30, 30), .9)]
+
+    store = SlowStore(tmp_path / "slow.sqlite3")
+    with patch("app.main.STORE", store), patch("app.main.load_detector", return_value=FakeDetector()):
+        with TestClient(app) as client:
+            session_id = client.post("/api/sessions").json()["id"]
+            try:
+                with client.websocket_connect("/ws/vision") as socket:
+                    socket.send_json({**jpeg_payload(), "session_id": session_id})
+                    result = socket.receive_json()
+                    assert result["target"] is not None
+                    assert result["server_elapsed_ms"] < 200
+                    assert entered.wait(timeout=1)
+                    assert store.get(session_id)["processed_frames"] == 0
+                    release.set()
+            finally:
+                release.set()
+            summary = client.post(f"/api/sessions/{session_id}/finish").json()
+            assert summary["processed_frames"] == 1

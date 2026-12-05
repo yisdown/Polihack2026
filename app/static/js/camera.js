@@ -52,13 +52,26 @@ export class CameraCapture {
   }
   capture({width=640,height=720,quality=.82}={}) {
     if (!this.stream?.active || !this.video.videoWidth) throw new Error('Camera stream is unavailable.');
+    const started=performance.now();
     const sourceWidth=this.video.videoWidth,sourceHeight=this.video.videoHeight;
     const size=fittedDimensions(sourceWidth,sourceHeight,width,height);
-    this.canvas.width=size.width;
-    this.canvas.height=size.height;
+    if(this.canvas.width!==size.width)this.canvas.width=size.width;
+    if(this.canvas.height!==size.height)this.canvas.height=size.height;
     this.ctx.drawImage(this.video,0,0,this.canvas.width,this.canvas.height);
-    return {image:this.canvas.toDataURL('image/jpeg',quality).split(',')[1],width:this.canvas.width,height:this.canvas.height,
-      sourceWidth,sourceHeight};
+    const drawnAt=performance.now();
+    const output=image=>({image,width:this.canvas.width,height:this.canvas.height,sourceWidth,sourceHeight,
+      draw_ms:drawnAt-started,encode_ms:performance.now()-drawnAt});
+    if(!this.canvas.toBlob||typeof FileReader==='undefined')
+      return output(this.canvas.toDataURL('image/jpeg',quality).split(',')[1]);
+    return new Promise((resolve,reject)=>{
+      this.canvas.toBlob(blob=>{
+        if(!blob){reject(new Error('Camera JPEG encoding failed.'));return;}
+        const reader=new FileReader();
+        reader.onerror=()=>reject(new Error('Camera JPEG reading failed.'));
+        reader.onload=()=>resolve(output(String(reader.result).split(',')[1]));
+        reader.readAsDataURL(blob);
+      },'image/jpeg',quality);
+    });
   }
   stop() {
     this.cancelled=true;

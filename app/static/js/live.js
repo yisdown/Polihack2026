@@ -18,7 +18,8 @@ export class LiveAssistant {
     };
     this.camera=null;this.socket=null;this.running=false;this.runId=0;this.timer=null;this.staleTimer=null;this.inFlightRun=null;
     this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
-    this.lastCaptureAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.lastCaptureAt=null;this.lastSentAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.scheduledAt=null;this.watchdogDeadline=null;this.watchdogCount=0;this.lastCandidate=null;
     this.diagnosticEntries=[];this.latestTiming=null;
     this.captureRate=new RateMeter();this.sendRate=new RateMeter();this.processRate=new RateMeter();
     this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.captureHeight=720;this.debugLines=[];
@@ -54,7 +55,8 @@ export class LiveAssistant {
     $('#live-session-status').textContent='Starting local session recording…';
     this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
-    this.lastCaptureAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.lastCaptureAt=null;this.lastSentAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.scheduledAt=null;this.watchdogDeadline=null;this.watchdogCount=0;this.lastCandidate=null;
     this.diagnosticEntries=[];this.latestTiming=null;
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
     const camera=new CameraCapture(this.video,()=>{if(this.runId===run)this.stop('Camera stream ended.','PAUSED');},
@@ -101,7 +103,9 @@ export class LiveAssistant {
   schedule(run,delayMs) {
     if(!this.running||this.runId!==run)return;
     clearTimeout(this.timer);
-    this.timer=setTimeout(()=>this.loop(run),Math.max(0,delayMs));
+    const delay=Math.max(0,delayMs);
+    this.scheduledAt=performance.now()+delay;
+    this.timer=setTimeout(()=>this.loop(run),delay);
   }
   async loop(run) {
     if(!this.running||this.runId!==run)return;
@@ -110,13 +114,16 @@ export class LiveAssistant {
     this.inFlightRun=run;
     let nextDelay=this.intervalMs;
     const started=performance.now();
+    const scheduleDrift=this.scheduledAt==null?null:Math.max(0,started-this.scheduledAt);
     try {
-      const frame=this.camera.capture({width:this.captureWidth,height:this.captureHeight,quality:this.quality});
+      const frame=await this.camera.capture({width:this.captureWidth,height:this.captureHeight,quality:this.quality});
+      if(!this.running||this.runId!==run)return;
       const capturedAt=started,captureEnd=performance.now();this.captureRate.mark(captureEnd);
       const captureGap=this.lastCaptureAt==null?null:capturedAt-this.lastCaptureAt;
       this.lastCaptureAt=capturedAt;
       const id=++this.frameId;
       const sentAt=performance.now();
+      this.lastSentAt=sentAt;
       const response=this.socket.send(id,frame.image,this.mode,this.sessionId,capturedAt);
       this.sendRate.mark(sentAt);
       const result=await response;
@@ -134,9 +141,12 @@ export class LiveAssistant {
       const now=performance.now(),elapsed=now-sentAt,frameAge=now-capturedAt;
       const responseGap=this.lastResponseAt==null?null:now-this.lastResponseAt;
       this.lastResponseAt=now;
-      this.latestTiming={capture_ms:captureEnd-capturedAt,capture_gap_ms:captureGap,
+      this.latestTiming={capture_ms:captureEnd-capturedAt,draw_ms:frame.draw_ms,encode_ms:frame.encode_ms,
+        capture_gap_ms:captureGap,
+        schedule_drift_ms:scheduleDrift,serialization_ms:sentAt-captureEnd,
         round_trip_ms:elapsed,frame_age_ms:frameAge,response_gap_ms:responseGap,
         server_elapsed_ms:result.server_elapsed_ms,decode_ms:result.decode_ms,storage_ms:result.storage_ms,
+        storage_queue_depth:result.storage_queue_depth,storage_errors:result.storage_errors,
         inference_ms:result.inference_ms,jpeg_bytes:Math.floor(frame.image.length*3/4)};
       nextDelay=Math.max(0,(result.next_frame_after_ms??this.intervalMs)+8);
       if(result.status==='throttled'||result.status==='dropped') {
@@ -149,6 +159,8 @@ export class LiveAssistant {
         $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
         $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
         $('#live-candidate').textContent=this.mode==='ball'?(result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None'):`${result.marker_count??0} / 2`;
+        this.lastCandidate={confidence:result.max_candidate_confidence??null,
+          rejection_reason:result.candidate_rejection_reason??null,at:now,frame_id:id};
         if(frameAge>this.staleMs){
           this.dropped++;
           this.clearTarget();$('#live-aim-ball').textContent='—';this.watchdogReason='late_response';
@@ -251,11 +263,18 @@ export class LiveAssistant {
     clearTimeout(this.staleTimer);
     if(!this.running)return;
     const run=this.runId;
+    this.watchdogDeadline=performance.now()+Math.max(0,this.staleMs-ageMs);
     this.staleTimer=setTimeout(()=>{
       if(this.running&&this.runId===run){
-        this.clearTarget();$('#live-candidate').textContent='—';$('#live-aim-ball').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
+        this.watchdogCount++;
+        this.clearTarget();$('#live-aim-ball').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
         const sinceResponse=this.lastResponseAt==null?Infinity:performance.now()-this.lastResponseAt;
         this.watchdogReason=sinceResponse>=this.staleMs?'no_recent_response':'no_fresh_detection';
+        const candidate=this.lastCandidate;
+        if(candidate&&this.mode==='ball')$('#live-candidate').textContent=candidate.confidence==null?'None (last frame)':
+          `${(candidate.confidence*100).toFixed(1)}% last · ${Math.round(performance.now()-candidate.at)} ms old`;
+        this.recordDiagnostic({status:'watchdog',max_candidate_confidence:candidate?.confidence,
+          candidate_rejection_reason:candidate?.rejection_reason},this.frameId,this.watchdogReason);
         this.status('TEMPORARILY UNAVAILABLE',this.watchdogReason==='no_recent_response'
           ?'No recent processed frame; directional audio stopped.'
           :'No fresh target detection; directional audio stopped.');
@@ -292,7 +311,11 @@ export class LiveAssistant {
       track_id:result.track_id??null,consecutive_misses:result.consecutive_misses??null,
       raw_candidates:result.raw_candidates??[],tracked_bbox:result.target?.bbox??null,
       target_lost_event:!!result.target_lost_event,watchdog_reason:this.watchdogReason,
-      timing:this.latestTiming});
+      timing:this.latestTiming,last_capture_at_ms:this.lastCaptureAt,last_sent_at_ms:this.lastSentAt,
+      last_response_at_ms:this.lastResponseAt,last_valid_at_ms:this.lastFreshAt,
+      scheduled_next_at_ms:this.scheduledAt,watchdog_deadline_ms:this.watchdogDeadline,
+      candidate_age_ms:this.lastCandidate==null?null:Math.round(performance.now()-this.lastCandidate.at),
+      watchdog_count:this.watchdogCount,guidance_target_active:!!this.audio?.target&&!this.audio?.muted});
     this.diagnosticEntries=this.diagnosticEntries.slice(-500);
   }
   exportDiagnostics() {
@@ -338,7 +361,9 @@ export class LiveAssistant {
       `Selected ${fmt((result.target?.confidence??result.candidate_confidence)*100)}%; rejected ${result.candidate_rejection_reason||'—'}; track ${result.track_id??'—'}; misses ${result.consecutive_misses??'—'}`,
       `Smoothed box ${result.target?.bbox?.join(', ')||'—'}; final screen box ${mapped?.map(value=>value.toFixed(1)).join(', ')||'—'}`,
       `Thresholds acquire ${this.acquireConfidence??'—'}, retain ${this.retainConfidence??'—'}; audio ${this.audio?.target?'directional':'silent'}`,
-      `Capture ${fmt(timing.capture_ms)} ms; gap ${fmt(timing.capture_gap_ms)} ms; RTT ${fmt(timing.round_trip_ms)} ms; server ${fmt(timing.server_elapsed_ms)} ms (decode ${fmt(timing.decode_ms)}, inference ${fmt(timing.inference_ms)}, storage ${fmt(timing.storage_ms)})`,
+      `Capture ${fmt(timing.capture_ms)} ms (draw ${fmt(timing.draw_ms)}, encode ${fmt(timing.encode_ms)}); gap ${fmt(timing.capture_gap_ms)} ms; RTT ${fmt(timing.round_trip_ms)} ms; server ${fmt(timing.server_elapsed_ms)} ms (decode ${fmt(timing.decode_ms)}, inference ${fmt(timing.inference_ms)}, latest async storage ${fmt(timing.storage_ms)})`,
+      `Encode/serialize ${fmt(timing.serialization_ms)} ms; schedule drift ${fmt(timing.schedule_drift_ms)} ms; queue ${timing.storage_queue_depth??'—'}; storage errors ${timing.storage_errors??'—'}`,
+      `Last capture ${fmt(this.lastCaptureAt)} ms; sent ${fmt(this.lastSentAt)} ms; response ${fmt(this.lastResponseAt)} ms; valid ${fmt(this.lastFreshAt)} ms; next ${fmt(this.scheduledAt)} ms; watchdog deadline ${fmt(this.watchdogDeadline)} ms; watchdog count ${this.watchdogCount}`,
       `Frame ${id}; age ${fmt((result.detection_age_ms??0)+elapsed)} ms; response gap ${fmt(timing.response_gap_ms)} ms; since fresh ${fmt(this.lastFreshAt==null?null:performance.now()-this.lastFreshAt)} ms`,
       `Watchdog ${this.watchdogReason||'—'}; capture ${rateText(this.captureRate)}; sent ${rateText(this.sendRate)}; processed ${rateText(this.processRate)}; dropped ${this.dropped}; throttled ${this.throttled}`].join('\n');
     if($('#debug-enabled')?.checked)$('#live-debug-output').textContent=`${this.debugState}\n${this.debugLines.join('\n')}`;
@@ -348,6 +373,7 @@ export class LiveAssistant {
     if($('#live-message').textContent!==message)$('#live-message').textContent=message;
   }
   stop(message='Assistance stopped.',state='PAUSED') {
+    if(this.running)this.recordDiagnostic({status:state},this.frameId,'stopped');
     this.running=false;this.runId++;clearTimeout(this.timer);this.timer=null;
     globalThis.removeEventListener?.('resize',this.layoutHandler);
     globalThis.removeEventListener?.('orientationchange',this.layoutHandler);
