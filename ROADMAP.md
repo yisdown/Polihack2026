@@ -7,7 +7,7 @@
 - [ ] Milestone 5: ArUco marker generation, goal detection, and aim assistance implemented; printed marker and physical goal checks pending.
 - [ ] Milestone 6: supervised training state machine and accessible coach controls implemented; manual coach usability check pending.
 - [ ] Milestone 7: SQLite live sessions and measured analytics implemented; manual browser acceptance check pending.
-- [ ] Milestone 8: local HTTPS launcher, iPhone camera controls, and WSS implemented; physical iPhone Safari verification and certificate setup pending.
+- [ ] Milestone 8: local HTTPS launcher and iPhone camera connection reported working; mobile preview and overlay correction implemented, physical retest pending.
 - [ ] Milestone 9: integration, performance, accessibility, and device testing.
 - [ ] Milestone 10: hackathon demonstration and technical presentation.
 
@@ -74,3 +74,6 @@
 - [x] Document mkcert setup, iPhone certificate trust, same-Wi-Fi access, and private-network limits.
 - [x] Automated Python and JavaScript tests pass.
 - [ ] Install and trust the local certificate on an iPhone, then verify Safari camera permission, rear/front selection, detection boxes, WSS, audio cues, and Stop assistance with a coach or guide.
+- [x] Correct portrait preview aspect ratio, map decoded-frame boxes through contain offsets, and add exact-frame diagnostic view.
+- [x] Preserve frame IDs and capture timing, draw fresh raw ball boxes, and test portrait/landscape mapping and image-space direction.
+- [ ] Retest the corrected preview and box alignment on iPhone Safari in portrait and landscape, Mac Safari, and Chrome; verify both cameras, audio direction, and Stop assistance with a physical ball.

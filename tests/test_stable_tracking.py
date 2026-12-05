@@ -2,6 +2,7 @@ from app.vision.ball_detector import BallCandidate
 from app.config import Config
 from app.vision.rate_limit import FrameRateLimiter
 from app.vision.tracker import BallTracker
+import pytest
 
 
 def ball(x1=10, confidence=.9):
@@ -31,6 +32,7 @@ def test_confidence_hysteresis_missed_frame_and_genuine_loss():
     retained = tracker.update([ball(x1=14, confidence=.3)], 100, 500)
     assert retained["target"]["id"] == 1
     assert retained["target"]["bbox"] == [12, 10, 32, 30]
+    assert retained["target"]["raw_bbox"] == [14, 10, 34, 30]
     assert tracker.update([], 100, 875)["status"] == "tracking"
     lost = tracker.update([], 100, 1001)
     assert lost["status"] == "target_lost"
@@ -102,3 +104,14 @@ def test_fresh_ball_reacquires_on_frame_that_expires_old_track():
     assert result["target"]["id"] == 2
     assert result["target"]["direction"] == "right"
     assert tracker.update([ball(x1=70, confidence=.52)], 100, 750)["target_lost_event"] is False
+
+
+@pytest.mark.parametrize("width,height", [(640, 360), (360, 640)])
+def test_image_space_direction_ignores_preview_shape(width, height):
+    for fraction, expected in ((.1, "left"), (.5, "center"), (.9, "right")):
+        tracker = BallTracker()
+        center = round(width * fraction)
+        candidate = BallCandidate((center - 10, height // 2 - 10,
+                                   center + 10, height // 2 + 10), .9)
+        result = tracker.update([candidate], width, 0)
+        assert result["target"]["direction"] == expected

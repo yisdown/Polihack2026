@@ -59,11 +59,23 @@ def test_sports_ball_mapping_and_processing():
     processor = VisionProcessor(detector)
     first = processor.process(decode_frame(jpeg_payload()))
     assert first["target"]["type"] == "ball"
-    result = processor.process(decode_frame(jpeg_payload(frame_id=2)))
+    result = processor.process(decode_frame({**jpeg_payload(frame_id=2), "captured_at_ms": 123.5}))
     assert result["target"]["bbox"] == [10, 10, 30, 30]
+    assert result["target"]["bbox_normalized"] == [0.1, 0.125, 0.3, 0.375]
+    assert result["frame_width"] == 100 and result["frame_height"] == 80
+    assert result["model_input_size_requested"] == 640
+    assert result["captured_at_ms"] == 123.5
     assert result["target"]["direction"] == "left"
     assert result["max_candidate_confidence"] == .9
     assert result["processing_ms"] >= 0
+
+
+def test_capture_timestamp_is_echoed_and_validated():
+    payload = {**jpeg_payload(), "captured_at_ms": 123.5}
+    assert decode_frame(payload).captured_at_ms == 123.5
+    for bad in (-1, float("nan"), True, "123"):
+        with pytest.raises(FrameError):
+            decode_frame({**payload, "captured_at_ms": bad})
 
 
 def test_websocket_rejects_bad_frame_and_accepts_good_one():

@@ -126,7 +126,8 @@ class BallTracker:
             self.aligned_since_ms = None
             status = "tracking"
         return self._response(status, target={"type": "ball", "id": self.active_id,
-                              "bbox": list(self.bbox), "confidence": round(selected.confidence, 4),
+                              "bbox": list(self.bbox), "raw_bbox": list(selected.bbox),
+                              "confidence": round(selected.confidence, 4),
                               "normalized_x": round(guidance.normalized_x, 4),
                               "pan": round(guidance.pan, 4), "direction": guidance.direction,
                               "fresh": True}, lost_event=lost_event)

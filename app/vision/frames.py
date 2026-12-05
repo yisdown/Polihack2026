@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import math
 from dataclasses import dataclass
 
 import cv2
@@ -21,6 +22,7 @@ class Frame:
     image: np.ndarray
     width: int
     height: int
+    captured_at_ms: float | None = None
 
 
 def decode_frame(payload: object) -> Frame:
@@ -32,6 +34,11 @@ def decode_frame(payload: object) -> Frame:
     mode = payload.get("mode")
     if mode not in {"ball", "goal", "aim"}:
         raise FrameError("mode must be ball, goal, or aim")
+    captured_at_ms = payload.get("captured_at_ms")
+    if captured_at_ms is not None and (isinstance(captured_at_ms, bool) or
+            not isinstance(captured_at_ms, (int, float)) or
+            not math.isfinite(captured_at_ms) or captured_at_ms < 0):
+        raise FrameError("captured_at_ms must be a non-negative number")
     data = payload.get("image")
     if not isinstance(data, str) or not data or len(data) > (CONFIG.maximum_frame_bytes * 4 // 3 + 8):
         raise FrameError("JPEG frame is empty or too large")
@@ -47,4 +54,4 @@ def decode_frame(payload: object) -> Frame:
     height, width = image.shape[:2]
     if width > CONFIG.maximum_frame_width or height > CONFIG.maximum_frame_height:
         raise FrameError("Frame dimensions exceed the configured limit")
-    return Frame(frame_id, mode, image, width, height)
+    return Frame(frame_id, mode, image, width, height, captured_at_ms)

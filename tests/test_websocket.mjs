@@ -50,6 +50,18 @@ test('session ID is included only when local recording is active',async()=>{
   client.socket.reply({frame_id:2,target:null});await second;client.close();
 });
 
+test('capture timestamp travels with the matching frame ID',async()=>{
+  const client=new VisionSocket();await client.connect();
+  const pending=client.send(8,'jpeg','ball',null,123.5);
+  assert.equal(client.socket.sent.frame_id,8);
+  assert.equal(client.socket.sent.captured_at_ms,123.5);
+  client.socket.reply({frame_id:7,target:null});
+  assert.equal(client.pending.id,8);
+  client.socket.reply({frame_id:8,captured_at_ms:123.5,target:null});
+  assert.equal((await pending).captured_at_ms,123.5);
+  client.close();
+});
+
 test('secure pages use WSS for vision',async()=>{
   const previous=globalThis.location;
   globalThis.location={protocol:'https:',host:'192.168.1.10:8443'};

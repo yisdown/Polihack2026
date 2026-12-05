@@ -63,6 +63,7 @@ document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click
   if (button.dataset.view!=='live' && live.running) live.stop('Assistance stopped after leaving the live view.');
   document.querySelectorAll('.tab').forEach(b=>{b.classList.toggle('active',b===button);b.removeAttribute('aria-current');});
   button.setAttribute('aria-current','page');
+  document.body.classList.toggle('live-view',button.dataset.view==='live');
   document.querySelectorAll('.view').forEach(view=>view.classList.toggle('hidden',view.id!==button.dataset.view));
   if (button.dataset.view==='live') live.checkModel();
   if (button.dataset.view==='analytics') analytics.refresh();
@@ -73,12 +74,14 @@ $('#analytics-session-select').addEventListener('change',()=>analytics.render())
 
 $('#live-start').addEventListener('click',()=>live.start());
 $('#live-stop').addEventListener('click',()=>live.stop());
+$('#live-quick-stop').addEventListener('click',()=>live.stop());
+$('#live-restart').addEventListener('click',()=>{if(live.running)live.stop('Restarting camera…');live.start();});
 $('#live-mode').addEventListener('change',()=>{
   if(live.running)live.stop('Mode changed. Start assistance again.');
   live.checkModel();
 });
 $('#live-camera-facing').addEventListener('change',()=>{
-  if(live.running)live.stop('Camera choice changed. Start assistance again.');
+  if(live.running){live.stop('Switching camera…');live.start();}
 });
 $('#coach-present').addEventListener('change',event=>{
   training.setCoachPresent(event.target.checked);
@@ -137,7 +140,7 @@ $('#speech-enabled').addEventListener('change',event=>audio.speechEnabled=event.
 $('#speech-only').addEventListener('change',event=>{audio.speechOnly=event.target.checked;if(simulator.active)simulator.tick();});
 $('#debug-enabled').addEventListener('change',event=>{
   $('#live-debug').classList.toggle('hidden',!event.target.checked);
-  if(event.target.checked)$('#live-debug-output').textContent=live.debugLines.join('\n')||'Waiting for live frames.';
+  if(event.target.checked)$('#live-debug-output').textContent=`${live.debugState}\n${live.debugLines.join('\n')}`.trim()||'Waiting for live frames.';
 });
 document.querySelectorAll('[data-test-pan]').forEach(button=>button.addEventListener('click',async()=>{
   try {const pan=Number(button.dataset.testPan);await audio.test(pan);$('#calibration-message').textContent=`Played ${pan<0?'left':pan>0?'right':'center'} test tone.`;}

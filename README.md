@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, real-ball detection, and iPhone Safari still need manual verification. The existing coach flow is optional for manually recording shot outcomes.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that printed markers track and the iPhone HTTPS camera detects a ball candidate; physical goalpost placement, headphone routing, and the corrected mobile overlay still need manual verification. The existing coach flow is optional for manually recording shot outcomes.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -53,9 +53,17 @@ An iPhone cannot use the Mac's `http://127.0.0.1` address. Its camera needs a [s
 
 3. On the Mac, run `mkcert -CAROOT`. AirDrop **only** the `rootCA.pem` file from that directory to the iPhone. Install the profile on the iPhone, then enable full trust in **Settings → General → About → Certificate Trust Settings**. Never share `rootCA-key.pem` or `certs/blindkick-key.pem`. [mkcert's iOS instructions](https://github.com/FiloSottile/mkcert#mobile-devices) and [Apple's certificate trust steps](https://developer.apple.com/library/archive/qa/qa1948/_index.html) describe this device setup.
 
-4. In iPhone Safari, open `https://<BLINDKICK_MAC_IP>:8443`, replacing the placeholder with the IP printed above. Check `/api/health` first; the model should be ready for ball or Aim assist. Open **Live assistant**, select **Rear camera preferred**, and tap **Start camera and audio**. Allow camera access. The status shows the camera direction when Safari reports it. Try the front-camera option if needed. Stop assistance before changing cameras.
+4. In iPhone Safari, open `https://<BLINDKICK_MAC_IP>:8443`, replacing the placeholder with the IP printed above. Check `/api/health` first; the model should be ready for ball or Aim assist. Open **Live assistant**, select **Rear camera preferred**, and tap **Start camera and audio**. Allow camera access. The status shows the camera direction when Safari reports it. Changing the camera choice stops the old stream and starts a new one.
 
-The page uses WSS for live frames on HTTPS. Camera frames go to the Mac for in-memory detection; sound plays on the iPhone through its selected audio output. Test the camera, frame boxes, stop behavior, and stereo cues with a coach or guide before using this for training. The iPhone flow has automated coverage but has not yet been verified on a physical iPhone.
+The page uses WSS for live frames on HTTPS. Camera frames go to the Mac for in-memory detection; sound plays on the iPhone through its selected audio output. Test the camera, frame boxes, stop behavior, and stereo cues with a coach or guide before using this for training. The user confirmed that the iPhone connection works and ball candidates appear; the updated preview and overlay still need a physical-device retest.
+
+### Check the corrected mobile preview
+
+The preview preserves the camera's aspect ratio. Boxes use the decoded JPEG's pixel coordinates, with the same contain scaling and offsets as the displayed video. The green ball box uses the fresh detector box; a dashed last-seen box uses the tracker position. Directional audio still comes from the backend's image-space direction, not CSS positions. The app does not mirror either camera view.
+
+After updating the code, stop the HTTPS server with Ctrl+C and run the same `run_https.py` command again. On the iPhone, reload the page; if Safari keeps old CSS or JavaScript, close that tab and reopen `https://<BLINDKICK_MAC_IP>:8443`. In **Live assistant**, show the ball at left, center, and right in portrait and landscape. Confirm that its shape looks natural, the box surrounds the ball, and the displayed direction and headphone cue agree with the unmirrored preview. Try **Front camera preferred** and **Restart camera**. **Stop assistance** must turn off the stream and guidance.
+
+For diagnosis, enable **Show live developer debug panel** in Settings, then open the panel under the preview and select **Show exact processed JPEG with its detection box**. This swaps the moving preview for the most recently processed frame in memory. If the box is aligned there but trails the moving live preview, the difference is processing delay; test with the ball held still. The panel reports video, JPEG and backend dimensions, CSS scale and offsets, raw and displayed box coordinates, frame ID, pixel ratio, and detection age. The configured YOLO input size is shown as a request because the library does not expose its actual internal padded tensor size through this response. No diagnostic image is saved.
 
 ## Optional Roboflow soccerball detector
 

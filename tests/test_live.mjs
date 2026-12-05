@@ -18,6 +18,29 @@ test('rate meter uses monotonic sample intervals',()=>{
   meter.reset();assert.equal(meter.rate(),null);
 });
 
+test('portrait preview maps a raw frame box through letterbox offsets and DPR',()=>{
+  const live=new LiveAssistant();live.running=true;live.staleMs=500;
+  const previousDpr=globalThis.devicePixelRatio;
+  const previousStyle=globalThis.getComputedStyle;
+  const previousStroke=context.strokeRect;
+  const strokes=[];
+  globalThis.devicePixelRatio=2;
+  globalThis.getComputedStyle=()=>({objectFit:'contain'});
+  live.preview.getBoundingClientRect=()=>({width:360,height:640});
+  context.strokeRect=(...args)=>strokes.push(args);
+  try{
+    const target={bbox:[10,10,40,40],raw_bbox:[100,100,200,200],confidence:.8,direction:'left',pan:-.7,fresh:true};
+    live.render({frame_width:640,frame_height:360,status:'tracking',target,track:null,
+      target_lost_event:false,detection_age_ms:0},{width:640,height:360});
+    assert.deepEqual(strokes.at(-1),[56.25,275,56.25,56.25]);
+    assert.equal(live.overlay.width,720);
+    assert.equal(live.overlay.height,1280);
+  }finally{
+    live.stop();context.strokeRect=previousStroke;
+    globalThis.devicePixelRatio=previousDpr;globalThis.getComputedStyle=previousStyle;
+  }
+});
+
 test('normal throttling schedules a retry without error or target loss',async()=>{
   const live=new LiveAssistant();live.running=true;live.runId=1;
   live.camera={capture(){return {image:'jpeg',width:640,height:360};}};
@@ -28,6 +51,35 @@ test('normal throttling schedules a retry without error or target loss',async()=
   assert.equal(live.losses,0);
   assert.equal(scheduled,1);
   assert.notEqual(document.querySelector('#live-status-pill').textContent,'ERROR');
+});
+
+test('mismatched backend frame dimensions stop guidance before drawing',async()=>{
+  const live=new LiveAssistant();live.running=true;live.runId=1;
+  let drawn=false;live.render=()=>{drawn=true;};
+  live.camera={capture:()=>({image:'jpeg',width:640,height:360}),stop(){}};
+  live.socket={closed:false,send:async()=>({frame_id:1,frame_width:360,frame_height:640,status:'tracking'}),close(){}};
+  await live.loop(1);
+  assert.equal(drawn,false);
+  assert.equal(live.running,false);
+  assert.equal(document.querySelector('#live-status-pill').textContent,'ERROR');
+});
+
+test('processed-frame decode delay cannot revive a stale target',async()=>{
+  const live=new LiveAssistant();live.running=true;live.runId=1;live.staleMs=50;
+  const checkbox=document.querySelector('#live-show-processed');checkbox.checked=true;
+  live.camera={capture:()=>({image:'jpeg',width:640,height:360}),stop(){}};
+  live.socket={closed:false,send:async()=>({frame_id:1,frame_width:640,frame_height:360,status:'tracking',
+    target:{bbox:[10,10,40,40],confidence:.8,direction:'left',fresh:true},detection_age_ms:0}),close(){}};
+  let decoded=false;
+  live.processedImage.decode=()=>new Promise(resolve=>setTimeout(()=>{decoded=true;resolve();},70));
+  live.processedImage.removeAttribute=()=>{};
+  live.preview.classList={add(){},remove(){}};
+  live.updateDebugState=()=>{};live.schedule=()=>{};
+  await live.loop(1);
+  assert.equal(decoded,true);
+  assert.equal(document.querySelector('#live-direction').textContent,'—');
+  assert.equal(document.querySelector('#live-status-pill').textContent,'SEARCHING');
+  checkbox.checked=false;live.stop();
 });
 
 test('one temporary miss is not a loss event; genuine loss counts once',()=>{

@@ -41,6 +41,22 @@ class VisionProcessor:
                               "ball_track": ball_result["track"],
                               "ball_status": ball_result["status"],
                               "ball_detection_age_ms": ball_result["detection_age_ms"]})
-        return {"frame_id": frame.frame_id, "mode": frame.mode, **result,
-                "frame_width": frame.width, "frame_height": frame.height,
-                "processing_ms": round((perf_counter() - started) * 1000, 1), **extra}
+        response = {"frame_id": frame.frame_id, "mode": frame.mode, **result,
+                    "frame_width": frame.width, "frame_height": frame.height,
+                    "captured_at_ms": frame.captured_at_ms,
+                    "model_input_size_requested": CONFIG.model_input_size if frame.mode in {"ball", "aim"} else None,
+                    "processing_ms": round((perf_counter() - started) * 1000, 1), **extra}
+        for key in ("target", "track", "ball_target", "ball_track"):
+            item = response.get(key)
+            if item and item.get("bbox"):
+                item["bbox_normalized"] = _normalized_box(item["bbox"], frame.width, frame.height)
+            if item and item.get("raw_bbox"):
+                item["raw_bbox_normalized"] = _normalized_box(item["raw_bbox"], frame.width, frame.height)
+        for marker in response.get("markers", []):
+            marker["bbox_normalized"] = _normalized_box(marker["bbox"], frame.width, frame.height)
+        return response
+
+
+def _normalized_box(bbox, width, height):
+    return [round(max(0, min(1, value / divisor)), 6)
+            for value, divisor in zip(bbox, (width, height, width, height))]
