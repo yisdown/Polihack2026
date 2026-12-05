@@ -24,8 +24,9 @@ def jpeg_payload(frame_id=1, width=100, height=80):
 def test_invalid_frames():
     good = jpeg_payload()
     assert decode_frame(good).width == 100
+    assert decode_frame(jpeg_payload(width=720, height=960)).height == 960
     for bad in [{}, {**good, "frame_id": True}, {**good, "mode": "unknown"},
-                {**good, "image": "!!!"}, jpeg_payload(width=1290)]:
+                {**good, "image": "!!!"}, jpeg_payload(width=1290), jpeg_payload(height=1290)]:
         try:
             decode_frame(bad)
             assert False, "Expected FrameError"
@@ -68,6 +69,8 @@ def test_sports_ball_mapping_and_processing():
     assert result["target"]["direction"] == "left"
     assert result["max_candidate_confidence"] == .9
     assert result["processing_ms"] >= 0
+    assert result["inference_ms"] >= 0
+    assert result["raw_candidates"][0]["bbox"] == [10, 10, 30, 30]
 
 
 def test_capture_timestamp_is_echoed_and_validated():
@@ -95,6 +98,9 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
                 result = socket.receive_json()
                 assert result["frame_id"] == 1
                 assert result["target"]["type"] == "ball"
+                assert result["decode_ms"] >= 0
+                assert result["storage_ms"] >= 0
+                assert result["server_elapsed_ms"] >= result["decode_ms"]
                 socket.send_json(jpeg_payload())
                 assert socket.receive_json()["status"] == "dropped"
                 socket.send_json(jpeg_payload(frame_id=2))

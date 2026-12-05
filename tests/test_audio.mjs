@@ -36,3 +36,11 @@ test('a missed target cancels a queued alignment chime',async()=>{
   assert.deepEqual(played,[880]);
   audio.stop();
 });
+
+test('rapid repeated target losses produce one warning cue',()=>{
+  const audio=new AudioEngine(),played=[];
+  audio.context={state:'running'};audio.tone=frequency=>played.push(frequency);
+  audio.lost();audio.lost();
+  assert.deepEqual(played,[300]);
+  audio.stop();
+});

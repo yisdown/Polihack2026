@@ -115,3 +115,30 @@ def test_image_space_direction_ignores_preview_shape(width, height):
                                    center + 10, height // 2 + 10), .9)
         result = tracker.update([candidate], width, 0)
         assert result["target"]["direction"] == expected
+
+
+def test_rejection_reasons_distinguish_low_confidence_and_association():
+    tracker = BallTracker()
+    low = tracker.update([ball(confidence=.26)], 100, 0)
+    assert low["candidate_rejection_reason"] == "below_acquisition_threshold"
+    assert low["target"] is None
+    tracker.update([ball(confidence=.9)], 100, 125)
+    below_retention = tracker.update([ball(confidence=.20)], 100, 250)
+    assert below_retention["candidate_rejection_reason"] == "below_retention_threshold"
+    assert below_retention["target"] is None
+    mismatch = tracker.update([ball(x1=70, confidence=.9)], 100, 375)
+    assert mismatch["candidate_rejection_reason"] == "association_mismatch"
+    assert mismatch["consecutive_misses"] == 2
+
+
+def test_expired_track_requires_two_nearby_low_confidence_frames_to_recover():
+    tracker = BallTracker()
+    assert tracker.update([ball(confidence=.9)], 100, 0)["target"]["id"] == 1
+    first = tracker.update([ball(x1=12, confidence=.30)], 100, 600)
+    assert first["target"] is None
+    assert first["target_lost_event"]
+    assert first["candidate_rejection_reason"] == "recovery_confirmation"
+    second = tracker.update([ball(x1=12, confidence=.31)], 100, 725)
+    assert second["target"]["id"] == 2
+    assert second["target"]["fresh"] is True
+    assert second["consecutive_misses"] == 0

@@ -78,8 +78,26 @@ test('processed-frame decode delay cannot revive a stale target',async()=>{
   await live.loop(1);
   assert.equal(decoded,true);
   assert.equal(document.querySelector('#live-direction').textContent,'—');
-  assert.equal(document.querySelector('#live-status-pill').textContent,'SEARCHING');
+  assert.equal(document.querySelector('#live-status-pill').textContent,'TEMPORARILY UNAVAILABLE');
   checkbox.checked=false;live.stop();
+});
+
+test('slow response suppresses live audio and records a distinct timing reason',async()=>{
+  const calls=[];
+  const audio={setTarget:value=>calls.push(value),stop(){}};
+  const live=new LiveAssistant(audio);live.running=true;live.runId=1;live.staleMs=20;
+  live.camera={capture:()=>({image:'jpeg',width:640,height:360}),stop(){}};
+  live.socket={closed:false,send:()=>new Promise(resolve=>setTimeout(()=>resolve({frame_id:1,
+    frame_width:640,frame_height:360,status:'tracking',target:{bbox:[10,10,40,40],
+    confidence:.8,direction:'left',fresh:true},detection_age_ms:0}),30)),close(){}};
+  live.schedule=()=>{};
+  await live.loop(1);
+  assert.equal(document.querySelector('#live-status-pill').textContent,'TEMPORARILY UNAVAILABLE');
+  assert.equal(live.watchdogReason,'late_response');
+  assert.equal(live.diagnosticEntries.at(-1).outcome,'late_response');
+  assert.equal(JSON.stringify(live.diagnosticEntries).includes('"image"'),false);
+  assert.deepEqual(calls.at(-1),null);
+  live.stop();
 });
 
 test('one temporary miss is not a loss event; genuine loss counts once',()=>{

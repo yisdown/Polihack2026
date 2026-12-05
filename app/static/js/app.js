@@ -76,6 +76,7 @@ $('#live-start').addEventListener('click',()=>live.start());
 $('#live-stop').addEventListener('click',()=>live.stop());
 $('#live-quick-stop').addEventListener('click',()=>live.stop());
 $('#live-restart').addEventListener('click',()=>{if(live.running)live.stop('Restarting camera…');live.start();});
+$('#live-export-debug').addEventListener('click',()=>live.exportDiagnostics());
 $('#live-mode').addEventListener('change',()=>{
   if(live.running)live.stop('Mode changed. Start assistance again.');
   live.checkModel();

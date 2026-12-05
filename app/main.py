@@ -87,10 +87,12 @@ def config():
                            else CONFIG.roboflow_model_id),
             "confidence_threshold": CONFIG.confidence_threshold,
             "retention_confidence_threshold": CONFIG.retention_confidence_threshold,
+            "model_candidate_floor": CONFIG.model_candidate_floor,
             "target_acquisition_frames": CONFIG.target_acquisition_frames,
             "alignment_stable_ms": CONFIG.alignment_stable_ms,
             "model_input_size": CONFIG.model_input_size,
             "capture_width": CONFIG.capture_width,
+            "capture_height": CONFIG.capture_height,
             "jpeg_quality": CONFIG.jpeg_quality,
             "direction_threshold": CONFIG.direction_threshold,
             "direction_hysteresis": CONFIG.direction_hysteresis,
@@ -170,6 +172,7 @@ async def vision(websocket: WebSocket):
             message = await websocket.receive()
             if message["type"] == "websocket.disconnect":
                 break
+            received_at = monotonic()
             frame_id = None
             try:
                 if message.get("text") is None:
@@ -205,16 +208,22 @@ async def vision(websocket: WebSocket):
                                                "status": "throttled", "reason": "rate_limit",
                                                "next_frame_after_ms": round(limiter.remaining_ms(now_ms), 1)})
                     continue
+                decode_started = monotonic()
                 frame = await asyncio.to_thread(decode_frame, payload)
+                decode_ms = (monotonic() - decode_started) * 1000
                 limiter.admit(now_ms)
                 last_frame_id = frame.frame_id
                 result = await asyncio.to_thread(processor.process, frame)
+                storage_started = monotonic()
                 if bound_session_id is not None:
                     try:
                         await asyncio.to_thread(STORE.record_frame, bound_session_id, result)
                         session_recorded = True
                     except (SessionNotFound, SessionFinished, sqlite3.Error):
                         result["session_recording_error"] = "Session metadata could not be saved"
+                result["decode_ms"] = round(decode_ms, 1)
+                result["storage_ms"] = round((monotonic() - storage_started) * 1000, 1)
+                result["server_elapsed_ms"] = round((monotonic() - received_at) * 1000, 1)
                 result["next_frame_after_ms"] = round(limiter.remaining_ms(monotonic() * 1000), 1)
                 await websocket.send_json(result)
             except (json.JSONDecodeError, FrameError) as error:

@@ -22,15 +22,20 @@ class VisionProcessor:
             self.goal_tracker = GoalTracker(CONFIG)
             self.mode = frame.mode
         ball_result = None
+        inference_ms = None
         if frame.mode in {"ball", "aim"}:
             if self.detector is None:
                 raise ValueError("Live ball model is unavailable")
+            inference_started = perf_counter()
             candidates = self.detector.candidates(frame.image)
+            inference_ms = round((perf_counter() - inference_started) * 1000, 1)
             ball_result = self.tracker.update(candidates, frame.width, perf_counter() * 1000)
             extra = {"candidate_count": len(candidates),
-                     "max_candidate_confidence": round(max((item.confidence for item in candidates), default=0.0), 4)}
+                     "max_candidate_confidence": round(max((item.confidence for item in candidates), default=0.0), 4),
+                     "raw_candidates": [{"bbox": list(item.bbox), "confidence": round(item.confidence, 4)}
+                                        for item in sorted(candidates, key=lambda candidate: candidate.confidence, reverse=True)[:5]]}
         else:
-            extra = {"candidate_count": 0, "max_candidate_confidence": 0.0}
+            extra = {"candidate_count": 0, "max_candidate_confidence": 0.0, "raw_candidates": []}
         if frame.mode == "ball":
             result = ball_result
         else:
@@ -45,7 +50,8 @@ class VisionProcessor:
                     "frame_width": frame.width, "frame_height": frame.height,
                     "captured_at_ms": frame.captured_at_ms,
                     "model_input_size_requested": CONFIG.model_input_size if frame.mode in {"ball", "aim"} else None,
-                    "processing_ms": round((perf_counter() - started) * 1000, 1), **extra}
+                    "processing_ms": round((perf_counter() - started) * 1000, 1),
+                    "inference_ms": inference_ms, **extra}
         for key in ("target", "track", "ball_target", "ball_track"):
             item = response.get(key)
             if item and item.get("bbox"):

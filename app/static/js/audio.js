@@ -3,6 +3,7 @@ export class AudioEngine {
     this.context=null; this.muted=false; this.volume=.2; this.speechEnabled=false;
     this.speechOnly=false; this.intervalMs=400; this.active=false; this.timer=null;
     this.target=null; this.lastSpoken=''; this.lastSpeechAt=0;
+    this.lastLostAt=-Infinity;
     this.pendingTones=new Set();this.activeTones=new Set();
   }
   async start() {
@@ -60,6 +61,9 @@ export class AudioEngine {
   }
   lost() {
     this.setTarget(null);
+    const now=performance.now();
+    if(now-this.lastLostAt<1500)return;
+    this.lastLostAt=now;
     if (this.speechOnly) { this.announce('Target lost'); return; }
     this.tone(300,0,.16);
     if (this.speechEnabled) this.announce('Target lost');
@@ -90,5 +94,6 @@ export class AudioEngine {
     this.silence();
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.lastSpoken='';
+    this.lastLostAt=-Infinity;
   }
 }

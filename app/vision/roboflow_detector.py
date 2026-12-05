@@ -10,6 +10,7 @@ from threading import Lock
 
 import numpy as np
 
+from app.config import CONFIG
 from app.vision.ball_detector import BallCandidate
 
 
@@ -55,7 +56,7 @@ def _candidates_from_response(response: object, width: int, height: int) -> list
             continue
         if (not all(isfinite(number) for number in
                     (confidence, x, y, box_width, box_height)) or
-                not 0.15 <= confidence <= 1 or box_width <= 0 or box_height <= 0):
+                not CONFIG.model_candidate_floor <= confidence <= 1 or box_width <= 0 or box_height <= 0):
             continue
         x1 = max(0, min(width, round(x - box_width / 2)))
         y1 = max(0, min(height, round(y - box_height / 2)))
@@ -74,7 +75,7 @@ class RoboflowBallDetector:
     def candidates(self, image: np.ndarray) -> list[BallCandidate]:
         height, width = image.shape[:2]
         with self.lock:
-            responses = self.model.infer(image, confidence=0.15)
+            responses = self.model.infer(image, confidence=CONFIG.model_candidate_floor)
         response = responses[0] if isinstance(responses, (list, tuple)) else responses
         return _candidates_from_response(response, width, height)
 

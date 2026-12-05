@@ -1,6 +1,7 @@
 """Start BlindKick with a trusted development certificate on localhost or LAN."""
 
 import argparse
+import os
 from pathlib import Path
 import sys
 
@@ -18,12 +19,21 @@ def build_options(cert: Path, key: Path, port: int = 8443, lan: bool = False) ->
             "port": port, "ssl_certfile": str(cert), "ssl_keyfile": str(key)}
 
 
+def football_profile_settings(model: Path) -> dict[str, str]:
+    if not model.is_file():
+        raise ValueError(f"Football profile needs {model}; download YOLO11 Small weights first")
+    return {"BLINDKICK_MODEL_PATH": str(model), "BLINDKICK_MODEL_SIZE": "960",
+            "BLINDKICK_CAPTURE_WIDTH": "960", "BLINDKICK_CAPTURE_HEIGHT": "960"}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cert", type=Path, required=True, help="mkcert server certificate")
     parser.add_argument("--key", type=Path, required=True, help="matching private key; never share it")
     parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--lan", action="store_true", help="bind to LAN interfaces for a trusted private network")
+    parser.add_argument("--football-profile", action="store_true",
+                        help="use measured YOLO11 Small / 960-pixel football settings")
     args = parser.parse_args()
     try:
         options = build_options(args.cert, args.key, args.port, args.lan)
@@ -31,6 +41,13 @@ def main():
         parser.error(str(error))
     if args.lan:
         print("LAN mode: use only on a trusted private network; do not forward this port to the internet.", flush=True)
+    if args.football_profile:
+        model = Path(__file__).resolve().parents[1] / "yolo11s.pt"
+        try:
+            os.environ.update(football_profile_settings(model))
+        except ValueError as error:
+            parser.error(str(error))
+        print("Football profile: YOLO11 Small, 960 input, up to 960-pixel capture height.", flush=True)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     uvicorn.run(**options)
 

@@ -2,7 +2,7 @@
 
 import pytest
 
-from scripts.run_https import build_options
+from scripts.run_https import build_options, football_profile_settings
 
 
 def test_https_launcher_localhost_and_explicit_lan(tmp_path):
@@ -20,3 +20,14 @@ def test_https_launcher_localhost_and_explicit_lan(tmp_path):
         build_options(cert, tmp_path / "missing-key.pem")
     with pytest.raises(ValueError):
         build_options(cert, key, port=0)
+
+
+def test_football_profile_uses_local_small_model_and_portrait_capture(tmp_path):
+    model = tmp_path / "yolo11s.pt"
+    with pytest.raises(ValueError):
+        football_profile_settings(model)
+    model.write_bytes(b"test")
+    settings = football_profile_settings(model)
+    assert settings["BLINDKICK_MODEL_PATH"] == str(model)
+    assert settings["BLINDKICK_MODEL_SIZE"] == "960"
+    assert settings["BLINDKICK_CAPTURE_HEIGHT"] == "960"

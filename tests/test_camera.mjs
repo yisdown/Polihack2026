@@ -46,6 +46,7 @@ test('mobile camera prefers rear camera and reports actual facing mode',async()=
     video.videoWidth=720;video.videoHeight=1280;listeners.get('resize')();
     assert.equal(video.parentElement.style.aspectRatio,'720 / 1280');
     assert.deepEqual([camera.capture({width:960}).width,camera.capture({width:960}).height],[405,720]);
+    assert.deepEqual([camera.capture({width:960,height:960}).width,camera.capture({width:960,height:960}).height],[540,960]);
     camera.stop();
     assert.equal(stopped,true);
     assert.equal(video.srcObject,null);

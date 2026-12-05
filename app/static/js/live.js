@@ -18,8 +18,10 @@ export class LiveAssistant {
     };
     this.camera=null;this.socket=null;this.running=false;this.runId=0;this.timer=null;this.staleTimer=null;this.inFlightRun=null;
     this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.lastCaptureAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.diagnosticEntries=[];this.latestTiming=null;
     this.captureRate=new RateMeter();this.sendRate=new RateMeter();this.processRate=new RateMeter();
-    this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.debugLines=[];
+    this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.captureHeight=720;this.debugLines=[];
     this.mode='ball';this.leftMarkerId=0;this.rightMarkerId=1;
     this.sessionId=null;
   }
@@ -52,6 +54,8 @@ export class LiveAssistant {
     $('#live-session-status').textContent='Starting local session recording…';
     this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
+    this.lastCaptureAt=null;this.lastResponseAt=null;this.lastFreshAt=null;this.watchdogReason=null;
+    this.diagnosticEntries=[];this.latestTiming=null;
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
     const camera=new CameraCapture(this.video,()=>{if(this.runId===run)this.stop('Camera stream ended.','PAUSED');},
       (width,height)=>{if(this.runId===run){this.prepareOverlay(width,height);this.clearTarget();this.setCameraInfo(width,height);}});
@@ -69,10 +73,13 @@ export class LiveAssistant {
       if(!response.ok)throw new Error('Could not read server configuration.');
       const config=await response.json();
       this.intervalMs=1000/config.maximum_frame_fps;this.staleMs=config.stale_timeout_ms;
-      this.quality=config.jpeg_quality;this.captureWidth=config.capture_width;
+      this.quality=config.jpeg_quality;this.captureWidth=config.capture_width;this.captureHeight=config.capture_height||720;
+      this.modelName=config.model_name;this.acquireConfidence=config.confidence_threshold;
+      this.retainConfidence=config.retention_confidence_threshold;this.modelFloor=config.model_candidate_floor;
+      this.modelSize=config.model_input_size;
       this.leftMarkerId=config.goal_left_marker_id;this.rightMarkerId=config.goal_right_marker_id;
       await socket.connect();
-      const actualFacing=await camera.start({width:this.captureWidth,facing:$('#live-camera-facing').value||'environment'});
+      const actualFacing=await camera.start({width:this.captureWidth,height:this.captureHeight,facing:$('#live-camera-facing').value||'environment'});
       if(this.runId!==run){camera.stop();socket.close();return;}
       this.actualFacing=actualFacing;this.setCameraInfo(this.video.videoWidth,this.video.videoHeight);
       globalThis.addEventListener?.('resize',this.layoutHandler);
@@ -104,8 +111,10 @@ export class LiveAssistant {
     let nextDelay=this.intervalMs;
     const started=performance.now();
     try {
-      const frame=this.camera.capture({width:this.captureWidth,quality:this.quality});
-      const capturedAt=performance.now();this.captureRate.mark(capturedAt);
+      const frame=this.camera.capture({width:this.captureWidth,height:this.captureHeight,quality:this.quality});
+      const capturedAt=started,captureEnd=performance.now();this.captureRate.mark(captureEnd);
+      const captureGap=this.lastCaptureAt==null?null:capturedAt-this.lastCaptureAt;
+      this.lastCaptureAt=capturedAt;
       const id=++this.frameId;
       const sentAt=performance.now();
       const response=this.socket.send(id,frame.image,this.mode,this.sessionId,capturedAt);
@@ -122,10 +131,17 @@ export class LiveAssistant {
         return;
       }
       if(result.session_recording_error)$('#live-session-status').textContent=result.session_recording_error;
-      const now=performance.now(),elapsed=now-sentAt;
+      const now=performance.now(),elapsed=now-sentAt,frameAge=now-capturedAt;
+      const responseGap=this.lastResponseAt==null?null:now-this.lastResponseAt;
+      this.lastResponseAt=now;
+      this.latestTiming={capture_ms:captureEnd-capturedAt,capture_gap_ms:captureGap,
+        round_trip_ms:elapsed,frame_age_ms:frameAge,response_gap_ms:responseGap,
+        server_elapsed_ms:result.server_elapsed_ms,decode_ms:result.decode_ms,storage_ms:result.storage_ms,
+        inference_ms:result.inference_ms,jpeg_bytes:Math.floor(frame.image.length*3/4)};
       nextDelay=Math.max(0,(result.next_frame_after_ms??this.intervalMs)+8);
       if(result.status==='throttled'||result.status==='dropped') {
         if(result.status==='throttled')this.throttled++;else this.dropped++;
+        this.recordDiagnostic(result,id,'rate_limited');
         this.addDebug(`frame ${id}: ${result.status}, retry ${Math.round(result.next_frame_after_ms||0)} ms`);
         this.updateMetrics();
       } else {
@@ -133,10 +149,13 @@ export class LiveAssistant {
         $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
         $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
         $('#live-candidate').textContent=this.mode==='ball'?(result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None'):`${result.marker_count??0} / 2`;
-        if(elapsed>this.staleMs){
+        if(frameAge>this.staleMs){
           this.dropped++;
-          this.clearTarget();$('#live-aim-ball').textContent='—';this.status('SEARCHING','Vision response became stale; current direction withheld.');
-          this.addDebug(`frame ${id}: stale response ${Math.round(elapsed)} ms`);
+          this.clearTarget();$('#live-aim-ball').textContent='—';this.watchdogReason='late_response';
+          this.status('TEMPORARILY UNAVAILABLE','Processed frame arrived too late; directional audio stopped.');
+          this.recordDiagnostic(result,id,'late_response');
+          this.addDebug(`frame ${id}: frame age ${Math.round(frameAge)} ms exceeds freshness limit`);
+          if(this.geometry)this.updateDebugState(result,frame,frameAge,id);
         } else {
           if($('#live-show-processed')?.checked){
             this.processedImage.src=`data:image/jpeg;base64,${frame.image}`;
@@ -147,11 +166,16 @@ export class LiveAssistant {
             this.preview.classList.remove('show-processed');
             this.processedImage.removeAttribute('src');
           }
-          const displayElapsed=performance.now()-sentAt;
-          if(displayElapsed>this.staleMs){
-            this.clearTarget();this.status('SEARCHING','Vision response became stale before display; current direction withheld.');
-          }else this.render(result,frame,displayElapsed);
-          this.updateDebugState(result,frame,displayElapsed,id);
+          const displayAge=performance.now()-capturedAt;
+          if(displayAge>this.staleMs){
+            this.clearTarget();this.watchdogReason='display_delay';
+            this.status('TEMPORARILY UNAVAILABLE','Processed frame became old before display; directional audio stopped.');
+            this.recordDiagnostic(result,id,'display_delay');
+          }else{
+            this.render(result,frame,displayAge);
+            this.recordDiagnostic(result,id,result.target?.fresh?'fresh_target':result.candidate_rejection_reason||'no_target');
+          }
+          this.updateDebugState(result,frame,displayAge,id);
           this.addDebug(`frame ${id}: ${result.status}, candidates ${result.candidate_count}, max confidence ${result.max_candidate_confidence??'—'}, tracked confidence ${result.target?.confidence??'—'}, age ${result.detection_age_ms??'—'} ms`);
         }
         this.updateMetrics();
@@ -165,11 +189,18 @@ export class LiveAssistant {
   render(result,frame,elapsed=0) {
     this.prepareOverlay(result.frame_width||frame.width,result.frame_height||frame.height);
     this.context.clearRect(0,0,this.geometry.containerWidth,this.geometry.containerHeight);
+    if($('#live-show-processed')?.checked && (this.mode==='ball'||this.mode==='aim')){
+      for(const candidate of result.raw_candidates||[])
+        this.box(candidate.bbox,false,`RAW ${Math.round(candidate.confidence*100)}%`,'#60a5fa');
+      const trackedBox=(this.mode==='ball'?result.target:result.ball_target)?.bbox;
+      if(trackedBox)this.box(trackedBox,false,'SMOOTHED','#f59e0b');
+    }
     const age=(result.detection_age_ms??0)+elapsed;
     const target=result.target?.fresh===true && age<this.staleMs ? result.target : null;
     const retained=result.track;
     if(result.target_lost_event){this.losses++;$('#live-losses').textContent=String(this.losses);}
     if(target){
+      this.lastFreshAt=performance.now();this.watchdogReason=null;
       if(this.mode==='ball')this.box(target.raw_bbox||target.bbox,false,`BALL ${Math.round(target.confidence*100)}%`);
       else this.box([target.center[0]-7,target.center[1]-7,target.center[0]+7,target.center[1]+7],false,'GOAL CENTER');
       $('#live-direction').textContent=target.direction.toUpperCase();
@@ -185,7 +216,7 @@ export class LiveAssistant {
       this.box(retained.bbox,true,`LAST SEEN ${Math.round(retained.age_ms)} ms AGO`);
       $('#live-direction').textContent=`LAST ${retained.last_direction.toUpperCase()}`;
       $('#live-confidence').textContent=`${Math.round(retained.last_confidence*100)}% last`;
-      this.status('TRACKING','Waiting for a fresh ball detection. Last position is shown with a dashed box.');
+      this.status('TEMPORARILY UNAVAILABLE','Waiting for a fresh ball detection. Last position is shown with a dashed box.');
       this.audio?.setTarget(null);this.lastAudioStatus=null;
       this.watchStale(age);
     } else {
@@ -223,17 +254,22 @@ export class LiveAssistant {
     this.staleTimer=setTimeout(()=>{
       if(this.running&&this.runId===run){
         this.clearTarget();$('#live-candidate').textContent='—';$('#live-aim-ball').textContent='—';$('#live-age').textContent=`≥${this.staleMs} ms`;
-        this.status('SEARCHING','Latest detection is stale; current direction withheld.');
+        const sinceResponse=this.lastResponseAt==null?Infinity:performance.now()-this.lastResponseAt;
+        this.watchdogReason=sinceResponse>=this.staleMs?'no_recent_response':'no_fresh_detection';
+        this.status('TEMPORARILY UNAVAILABLE',this.watchdogReason==='no_recent_response'
+          ?'No recent processed frame; directional audio stopped.'
+          :'No fresh target detection; directional audio stopped.');
       }
     },Math.max(0,this.staleMs-ageMs));
   }
-  box(bbox,retained,label) {
+  box(bbox,retained,label,color=null) {
     const [x1,y1,x2,y2]=this.geometry?mapBox(bbox,this.geometry):bbox;
-    this.context.strokeStyle=retained?'#f0c77b':'#c9fa66';this.context.lineWidth=3;
+    const ink=color||(retained?'#f0c77b':'#c9fa66');
+    this.context.strokeStyle=ink;this.context.lineWidth=3;
     this.context.setLineDash(retained?[9,7]:[]);
     this.context.strokeRect(x1,y1,x2-x1,y2-y1);
     this.context.setLineDash([]);
-    this.context.fillStyle=retained?'#f0c77b':'#c9fa66';this.context.font='bold 16px system-ui';
+    this.context.fillStyle=ink;this.context.font='bold 16px system-ui';
     this.context.fillText(label,x1,Math.max(20,y1-8));
   }
   clearTarget() {
@@ -246,6 +282,25 @@ export class LiveAssistant {
     $('#live-sent-fps').textContent=rateText(this.sendRate);
     $('#live-fps').textContent=rateText(this.processRate);
     $('#live-dropped').textContent=`${this.dropped} / ${this.throttled}`;
+  }
+  recordDiagnostic(result,id,outcome) {
+    this.diagnosticEntries.push({at_ms:Math.round(performance.now()),frame_id:id,mode:this.mode,
+      outcome,status:result.status,candidate_count:result.candidate_count??null,
+      best_confidence:result.max_candidate_confidence??null,
+      selected_confidence:result.target?.confidence??result.candidate_confidence??null,
+      rejection_reason:result.candidate_rejection_reason??null,
+      track_id:result.track_id??null,consecutive_misses:result.consecutive_misses??null,
+      raw_candidates:result.raw_candidates??[],tracked_bbox:result.target?.bbox??null,
+      target_lost_event:!!result.target_lost_event,watchdog_reason:this.watchdogReason,
+      timing:this.latestTiming});
+    this.diagnosticEntries=this.diagnosticEntries.slice(-500);
+  }
+  exportDiagnostics() {
+    const blob=new Blob([JSON.stringify({model:this.modelName,created_at:new Date().toISOString(),
+      entries:this.diagnosticEntries},null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='blindkick-vision-diagnostics.json';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   addDebug(line) {
     this.debugLines.push(`${Math.round(performance.now())} ms · ${line}`);
@@ -270,14 +325,22 @@ export class LiveAssistant {
     const g=this.geometry;
     const raw=result.target?.raw_bbox||result.target?.bbox||result.ball_target?.raw_bbox||result.ball_target?.bbox||result.markers?.[0]?.bbox;
     const mapped=raw?mapBox(raw,g):null;
+    const timing=this.latestTiming||{};
+    const fmt=value=>Number.isFinite(value)?Math.round(value):'—';
     const orientation=globalThis.screen?.orientation?.type||((globalThis.innerHeight||0)>(globalThis.innerWidth||0)?'portrait':'landscape');
-    this.debugState=[`Video ${this.video.videoWidth} × ${this.video.videoHeight} (${orientation})`,
+    this.debugState=[`Model ${this.modelName||'—'}; mode ${this.mode}; state ${result.status||'—'}`,
+      `Video ${this.video.videoWidth} × ${this.video.videoHeight} (${orientation})`,
       `Capture canvas ${this.camera?.canvas?.width??frame.width} × ${this.camera?.canvas?.height??frame.height}; JPEG ${frame.width} × ${frame.height}; backend ${result.frame_width??'—'} × ${result.frame_height??'—'}`,
-      `YOLO input requested ${result.model_input_size_requested??'—'} px; actual tensor size unavailable`,
+      `JPEG ${fmt(timing.jpeg_bytes)} bytes at quality ${this.quality}; YOLO input requested ${result.model_input_size_requested??this.modelSize??'—'} px`,
       `Preview ${g.containerWidth.toFixed(1)} × ${g.containerHeight.toFixed(1)} CSS px; overlay ${this.overlay.width} × ${this.overlay.height} backing px`,
       `DPR ${globalThis.devicePixelRatio||1}; fit ${g.fit}; scale ${g.scale.toFixed(4)}; offsets ${g.offsetX.toFixed(1)}, ${g.offsetY.toFixed(1)}`,
-      `Raw box ${raw?.join(', ')||'—'}; screen box ${mapped?.map(value=>value.toFixed(1)).join(', ')||'—'}`,
-      `Frame ${id}; detection age ${Math.round((result.detection_age_ms??0)+elapsed)} ms; capture ${rateText(this.captureRate)}; processed ${rateText(this.processRate)}`].join('\n');
+      `Model candidates (floor ${this.modelFloor??'—'}) ${(result.raw_candidates||[]).map(item=>`${item.confidence}:${item.bbox.join(',')}`).join(' | ')||'—'}`,
+      `Selected ${fmt((result.target?.confidence??result.candidate_confidence)*100)}%; rejected ${result.candidate_rejection_reason||'—'}; track ${result.track_id??'—'}; misses ${result.consecutive_misses??'—'}`,
+      `Smoothed box ${result.target?.bbox?.join(', ')||'—'}; final screen box ${mapped?.map(value=>value.toFixed(1)).join(', ')||'—'}`,
+      `Thresholds acquire ${this.acquireConfidence??'—'}, retain ${this.retainConfidence??'—'}; audio ${this.audio?.target?'directional':'silent'}`,
+      `Capture ${fmt(timing.capture_ms)} ms; gap ${fmt(timing.capture_gap_ms)} ms; RTT ${fmt(timing.round_trip_ms)} ms; server ${fmt(timing.server_elapsed_ms)} ms (decode ${fmt(timing.decode_ms)}, inference ${fmt(timing.inference_ms)}, storage ${fmt(timing.storage_ms)})`,
+      `Frame ${id}; age ${fmt((result.detection_age_ms??0)+elapsed)} ms; response gap ${fmt(timing.response_gap_ms)} ms; since fresh ${fmt(this.lastFreshAt==null?null:performance.now()-this.lastFreshAt)} ms`,
+      `Watchdog ${this.watchdogReason||'—'}; capture ${rateText(this.captureRate)}; sent ${rateText(this.sendRate)}; processed ${rateText(this.processRate)}; dropped ${this.dropped}; throttled ${this.throttled}`].join('\n');
     if($('#debug-enabled')?.checked)$('#live-debug-output').textContent=`${this.debugState}\n${this.debugLines.join('\n')}`;
   }
   status(name,message) {

@@ -8,7 +8,7 @@
 - [ ] Milestone 6: supervised training state machine and accessible coach controls implemented; manual coach usability check pending.
 - [ ] Milestone 7: SQLite live sessions and measured analytics implemented; manual browser acceptance check pending.
 - [ ] Milestone 8: local HTTPS launcher and iPhone camera connection reported working; mobile preview and overlay correction implemented, physical retest pending.
-- [ ] Milestone 9: integration, performance, accessibility, and device testing.
+- [ ] Milestone 9: real-football reliability diagnostics and offline model comparison implemented; labeled accuracy and live iPhone acceptance pending.
 - [ ] Milestone 10: hackathon demonstration and technical presentation.
 
 ## Milestone 2 acceptance
@@ -77,3 +77,13 @@
 - [x] Correct portrait preview aspect ratio, map decoded-frame boxes through contain offsets, and add exact-frame diagnostic view.
 - [x] Preserve frame IDs and capture timing, draw fresh raw ball boxes, and test portrait/landscape mapping and image-space direction.
 - [ ] Retest the corrected preview and box alignment on iPhone Safari in portrait and landscape, Mac Safari, and Chrome; verify both cameras, audio direction, and Stop assistance with a physical ball.
+
+## Milestone 9 football reliability acceptance
+
+- [x] Inspect recent local-session metadata: iPhone processed-frame gaps are often 260–300 ms and sometimes exceed 500 ms, while server vision processing is about 31 ms median; classify camera/network gaps separately from model misses.
+- [x] Replay four consented local football videos upright at about 8 FPS without saving frames; compare YOLO11 Nano and Small on 369 samples. Fresh-track share rose from 71.3% to 88.6%, and offline target losses fell from 12.5 to 2.8 per minute with the Small / 960 profile.
+- [x] Keep YOLO11 Nano as the default; expose an explicit Small / 960 HTTPS football profile, candidate rejection reasons, conservative low-confidence recovery, stage timings, and optional metadata-only diagnostic export.
+- [x] Preserve one frame in flight, 500 ms directional-audio freshness limit, and silence on missed, delayed, or lost targets.
+- [ ] Verify profile on iPhone Safari with a physical football: source resolution, actual processed FPS, frame gaps, round-trip latency, box layers, left/center/right cues, obstruction, and Stop assistance.
+- [ ] Independently label ball and no-ball frames from varied scenes; measure recall, precision, false-positive rate, IoU, direction accuracy, and the proposed 95% stationary / 90% slowly moving recall targets. Current clips are one patterned indoor ball only.
+- [ ] Compare live end-to-end latency and false positives before changing the default model or considering fine-tuning or a controlled-training fallback.
