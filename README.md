@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that printed markers track and the iPhone HTTPS camera detects a ball candidate; physical goalpost placement, headphone routing, and the corrected mobile overlay still need manual verification. The existing coach flow is optional for manually recording shot outcomes.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that printed markers track and the iPhone HTTPS camera detects a ball candidate; physical goalpost placement, headphone routing, and the corrected mobile overlay still need manual verification.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -141,20 +141,15 @@ In **Settings**, use **Test Ball Sound** and **Test Goal Sound** at a comfortabl
 
 You can test marker recognition by placing the two printed sheets on a wall when a goal is unavailable. This checks only the camera and audio path. The default dictionary is OpenCV `DICT_4X4_50`. To change IDs, set `BLINDKICK_GOAL_LEFT_ID` and `BLINDKICK_GOAL_RIGHT_ID` to different values from 0 to 49 before starting the server; the app's marker links then use those IDs. Run `python scripts/generate_markers.py` to save printable SVG copies to `app/static/markers/`. Find goal works when the ball model is unavailable; Aim assist needs both the ball model and the markers.
 
-## Supervised training flow
+## Supervised use
 
-1. Open **Coach**, check that a coach or guide is present, and select **Start supervised session**. The first stage is **Find ball**.
-2. The coach advances through ball review, goal search, goal review, and **Await coach confirmation** using the labeled buttons. The coach can manually select an earlier stage when needed. Camera detections never advance the training stage or authorize movement or a shot.
-3. Use **Live assistant** for ball or goal guidance. Its compact training controls let the coach advance stages while the camera remains visible. Switching to the Coach view stops the camera and audio, so restart live assistance after returning.
-4. After the coach confirms readiness in person, explicitly record a successful or missed shot. Recording an outcome moves the flow to **Reset for next attempt** and stops live assistance. Advance to **Find ball** to begin another attempt, or end the session.
-
-The Coach view's on-screen attempt counts are cleared on refresh. Its controls are separate from SQLite live-session analytics for now. Camera detections cannot determine shot outcomes.
+The Coach tab and manual training-stage controls are deferred. The current interface focuses on Simulation, Live assistant, Analytics, and Settings. Train only with a human guide or coach; camera detections cannot authorize movement or a shot or determine a shot outcome. The internal training-state module remains for future work but is not connected to the interface.
 
 ## Local session analytics
 
 Each **Start camera and audio** run creates a local SQLite session after the camera opens. Processed frames save only metadata: time, mode, tracking state, confidence, target presence, loss events, and processing time. **Stop assistance** finishes the session. Open **Analytics** and select a session to see measured values; use **Refresh sessions** after a run. Sessions remain after a server restart. Simulation does not create live sessions.
 
-The database defaults to `data/sessions.sqlite3` and is excluded from Git. Set `BLINDKICK_DB_PATH` before starting the server to use a different local file. `/api/sessions` lists recent sessions; `POST /api/sessions`, `POST /api/sessions/{id}/events` with `{"type":"attempt","outcome":"success"}` or `"miss"`, and `POST /api/sessions/{id}/finish` provide the local session API. A shot outcome is accepted only from explicit input. No camera image, JPEG, or simulated detection is stored.
+The database defaults to `data/sessions.sqlite3` and is excluded from Git. Set `BLINDKICK_DB_PATH` before starting the server to use a different local file. `/api/sessions` lists recent sessions; `POST /api/sessions`, `POST /api/sessions/{id}/events` with `{"type":"attempt","outcome":"success"}` or `"miss"`, and `POST /api/sessions/{id}/finish` provide the local session API. Manual shot events are API-only while the Coach UI is deferred. No camera image, JPEG, or simulated detection is stored.
 
 **Tracked frame share** is the fraction of processed frames with a fresh primary target (ball in Find ball, goal midpoint in Find goal/Aim assist). **Aim ball frame share** is separate. Acquisition and alignment times are measured for the first target in each mode period. Processing latency is server vision processing time; network round-trip and SQLite storage are not included. Empty measurements are shown as **Unavailable**. These measurements do not establish safe field performance.
 
