@@ -3,13 +3,16 @@
 import asyncio
 import json
 import os
+import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict
 
 from app.config import CONFIG
 from app.vision.ball_detector import BallDetector
@@ -17,9 +20,17 @@ from app.vision.frames import FrameError, decode_frame
 from app.vision.processor import VisionProcessor
 from app.vision.rate_limit import FrameRateLimiter
 from app.vision.roboflow_detector import load_roboflow_detector
+from app.sessions import SessionFinished, SessionNotFound, SessionStore
 from scripts.generate_markers import marker_svg
 
 STATIC = Path(__file__).parent / "static"
+STORE = SessionStore(CONFIG.database_path)
+
+
+class AttemptEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: Literal["attempt"]
+    outcome: Literal["success", "miss"]
 
 
 def load_detector():
@@ -41,7 +52,7 @@ async def lifespan(application: FastAPI):
     yield
 
 
-app = FastAPI(title=CONFIG.app_name, version="0.3.5", lifespan=lifespan)
+app = FastAPI(title=CONFIG.app_name, version="0.7.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -96,8 +107,37 @@ def config():
 
 
 @app.get("/api/sessions")
-def sessions():
-    raise HTTPException(status_code=501, detail="Session analytics arrive in milestone 7")
+def sessions(limit: int = 50):
+    return {"sessions": STORE.list(limit)}
+
+
+@app.post("/api/sessions", status_code=201)
+def create_session():
+    return STORE.create()
+
+
+@app.get("/api/sessions/{session_id}")
+def session_detail(session_id: str):
+    try:
+        return STORE.get(session_id)
+    except SessionNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/sessions/{session_id}/events")
+def record_session_event(session_id: str, event: AttemptEvent):
+    try:
+        return STORE.record_attempt(session_id, event.outcome)
+    except SessionNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@app.post("/api/sessions/{session_id}/finish")
+def finish_session(session_id: str):
+    try:
+        return STORE.finish(session_id)
+    except SessionNotFound as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @app.get("/api/goal-marker/{side}.svg")
@@ -116,6 +156,8 @@ async def vision(websocket: WebSocket):
     processor = VisionProcessor(detector)
     limiter = FrameRateLimiter(CONFIG.maximum_frame_fps)
     last_frame_id = -1
+    bound_session_id = None
+    session_recorded = False
     try:
         while True:
             message = await websocket.receive()
@@ -135,6 +177,14 @@ async def vision(websocket: WebSocket):
                 mode = payload.get("mode")
                 if mode not in {"ball", "goal", "aim"}:
                     raise FrameError("mode must be ball, goal, or aim")
+                session_id = payload.get("session_id")
+                if session_id is not None:
+                    if (not isinstance(session_id, str) or len(session_id) != 32 or
+                            any(character not in "0123456789abcdef" for character in session_id)):
+                        raise FrameError("session_id must be a 32-character hexadecimal ID")
+                    if bound_session_id is not None and session_id != bound_session_id:
+                        raise FrameError("Cannot switch sessions within one vision connection")
+                    bound_session_id = session_id
                 if mode in {"ball", "aim"} and detector is None:
                     raise FrameError("Live ball model is unavailable")
                 now_ms = monotonic() * 1000
@@ -152,9 +202,21 @@ async def vision(websocket: WebSocket):
                 limiter.admit(now_ms)
                 last_frame_id = frame.frame_id
                 result = await asyncio.to_thread(processor.process, frame)
+                if bound_session_id is not None:
+                    try:
+                        await asyncio.to_thread(STORE.record_frame, bound_session_id, result)
+                        session_recorded = True
+                    except (SessionNotFound, SessionFinished, sqlite3.Error):
+                        result["session_recording_error"] = "Session metadata could not be saved"
                 result["next_frame_after_ms"] = round(limiter.remaining_ms(monotonic() * 1000), 1)
                 await websocket.send_json(result)
             except (json.JSONDecodeError, FrameError) as error:
                 await websocket.send_json({"error": str(error), "frame_id": frame_id})
     except WebSocketDisconnect:
         pass
+    finally:
+        if bound_session_id is not None and session_recorded:
+            try:
+                await asyncio.to_thread(STORE.finish, bound_session_id)
+            except (SessionNotFound, sqlite3.Error):
+                pass

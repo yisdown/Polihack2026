@@ -14,6 +14,7 @@ export class LiveAssistant {
     this.captureRate=new RateMeter();this.sendRate=new RateMeter();this.processRate=new RateMeter();
     this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.debugLines=[];
     this.mode='ball';this.leftMarkerId=0;this.rightMarkerId=1;
+    this.sessionId=null;
   }
   async checkModel() {
     try {
@@ -36,9 +37,11 @@ export class LiveAssistant {
     if(this.running)return;
     const run=++this.runId;
     this.running=true;this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.sessionId=null;
     this.mode=$('#live-mode').value||'ball';
     $('#live-candidate-label').textContent=this.mode==='ball'?'Best ball candidate':'Goal markers';
     $('#live-aim-ball').textContent='—';
+    $('#live-session-status').textContent='Starting local session recording…';
     this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
@@ -62,6 +65,16 @@ export class LiveAssistant {
       await socket.connect();
       await camera.start({width:this.captureWidth});
       if(this.runId!==run){camera.stop();socket.close();return;}
+      try{
+        const sessionResponse=await fetch('/api/sessions',{method:'POST'});
+        if(!sessionResponse.ok)throw new Error('Session API unavailable');
+        const session=await sessionResponse.json();
+        if(this.runId!==run){fetch(`/api/sessions/${session.id}/finish`,{method:'POST',keepalive:true}).catch(()=>{});return;}
+        this.sessionId=session.id;
+        $('#live-session-status').textContent='Saving detection metadata locally. Camera images are not stored.';
+      }catch{
+        $('#live-session-status').textContent='Session recording unavailable; live guidance can continue.';
+      }
       this.status('SEARCHING',this.mode==='ball'?'Camera active. Searching for a sports ball.':this.mode==='aim'?'Camera active. Searching for a ball and both goalpost markers.':'Camera active. Searching for both goalpost markers.');
       this.schedule(run,0);
     } catch(error) {if(this.runId===run)this.stop(error.message,'ERROR');else{camera.stop();socket.close();}}
@@ -83,10 +96,11 @@ export class LiveAssistant {
       this.captureRate.mark(performance.now());
       const id=++this.frameId;
       const sentAt=performance.now();
-      const response=this.socket.send(id,frame.image,this.mode);
+      const response=this.socket.send(id,frame.image,this.mode,this.sessionId);
       this.sendRate.mark(sentAt);
       const result=await response;
       if(!this.running||this.runId!==run)return;
+      if(result.session_recording_error)$('#live-session-status').textContent=result.session_recording_error;
       const now=performance.now(),elapsed=now-sentAt;
       nextDelay=Math.max(0,(result.next_frame_after_ms??this.intervalMs)+8);
       if(result.status==='throttled'||result.status==='dropped') {
@@ -211,9 +225,18 @@ export class LiveAssistant {
   stop(message='Assistance stopped.',state='PAUSED') {
     this.running=false;this.runId++;clearTimeout(this.timer);this.timer=null;
     clearTimeout(this.staleTimer);this.staleTimer=null;
+    const finishedSessionId=this.sessionId;this.sessionId=null;
     this.audio?.stop();this.lastAudioStatus=null;
     this.socket?.close();this.socket=null;this.camera?.stop();this.camera=null;
     this.inFlightRun=null;this.clearTarget();this.status(state,message);
     $('#live-candidate').textContent='—';$('#live-aim-ball').textContent='—';$('#live-age').textContent='—';
+    if(finishedSessionId){
+      fetch(`/api/sessions/${finishedSessionId}/finish`,{method:'POST',keepalive:true}).then(response=>{
+        if(!response.ok)throw new Error('Session finish failed');
+        $('#live-session-status').textContent='Session metadata saved locally. Open Analytics to review it.';
+      }).catch(()=>{
+        $('#live-session-status').textContent='Session finish could not be confirmed; refresh Analytics to check it.';
+      });
+    }
   }
 }

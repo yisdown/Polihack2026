@@ -21,13 +21,13 @@ export class VisionSocket {
     socket.onclose=()=>{this.closed=true;this.rejectPending(new Error('Vision connection lost.'));this.onClose?.();};
     socket.onerror=()=>{this.rejectPending(new Error('Vision connection failed.'));};
   }
-  send(frameId,image,mode='ball') {
+  send(frameId,image,mode='ball',sessionId=null) {
     if (this.closed || this.socket?.readyState!==WebSocket.OPEN) return Promise.reject(new Error('Vision connection is closed.'));
     if (this.pending) return Promise.reject(new Error('A frame is already in flight.'));
     return new Promise((resolve,reject)=>{
       const timer=setTimeout(()=>{this.pending=null;reject(new Error('Vision response timed out.'));this.close();},2000);
       this.pending={id:frameId,resolve,reject,timer};
-      this.socket.send(JSON.stringify({frame_id:frameId,mode,image}));
+      this.socket.send(JSON.stringify({frame_id:frameId,mode,image,...(sessionId?{session_id:sessionId}:{})}));
     });
   }
   rejectPending(error) {

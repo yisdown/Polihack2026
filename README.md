@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance through a laptop webcam, and a manual coach training flow. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, and real-ball detection still need manual verification. Persisted analytics and mobile HTTPS are roadmap work. The interface labels these features accordingly.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance through a laptop webcam, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, and real-ball detection still need manual verification. The existing coach flow is optional for manually recording shot outcomes. Mobile HTTPS is roadmap work.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -87,7 +87,15 @@ You can test marker recognition by placing the two printed sheets on a wall when
 3. Use **Live assistant** for ball or goal guidance. Its compact training controls let the coach advance stages while the camera remains visible. Switching to the Coach view stops the camera and audio, so restart live assistance after returning.
 4. After the coach confirms readiness in person, explicitly record a successful or missed shot. Recording an outcome moves the flow to **Reset for next attempt** and stops live assistance. Advance to **Find ball** to begin another attempt, or end the session.
 
-Attempt counts are manual and exist only in the current browser tab. They are cleared on refresh and are not written to the server. SQLite session storage and analytics are Milestone 7 work.
+The Coach view's on-screen attempt counts are cleared on refresh. Its controls are separate from SQLite live-session analytics for now. Camera detections cannot determine shot outcomes.
+
+## Local session analytics
+
+Each **Start camera and audio** run creates a local SQLite session after the camera opens. Processed frames save only metadata: time, mode, tracking state, confidence, target presence, loss events, and processing time. **Stop assistance** finishes the session. Open **Analytics** and select a session to see measured values; use **Refresh sessions** after a run. Sessions remain after a server restart. Simulation does not create live sessions.
+
+The database defaults to `data/sessions.sqlite3` and is excluded from Git. Set `BLINDKICK_DB_PATH` before starting the server to use a different local file. `/api/sessions` lists recent sessions; `POST /api/sessions`, `POST /api/sessions/{id}/events` with `{"type":"attempt","outcome":"success"}` or `"miss"`, and `POST /api/sessions/{id}/finish` provide the local session API. A shot outcome is accepted only from explicit input. No camera image, JPEG, or simulated detection is stored.
+
+**Tracked frame share** is the fraction of processed frames with a fresh primary target (ball in Find ball, goal midpoint in Find goal/Aim assist). **Aim ball frame share** is separate. Acquisition and alignment times are measured for the first target in each mode period. Processing latency is server inference time; network round-trip is not included. Empty measurements are shown as **Unavailable**. A physical-camera check is still needed before treating these numbers as field performance.
 
 The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs detection outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live audio uses only fresh detections, and stops on a missed or stale target, connection loss, or Stop assistance. Manual headphone, physical-ball, and printed-goal-marker verification remain pending.
 
@@ -101,7 +109,7 @@ For a local YOLO26n comparison without changing code, stop the server and run `B
 
 ## Architecture now
 
-`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, camera-centering, and loss sounds. Live audio receives fresh server tracks only. The backend loads one ball detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. OpenCV detects the two goal markers locally on each goal or aim frame; both IDs are required for goal direction. Aim assist also runs the ball detector on that frame and reports ball and goal tracks separately. `/api/health` reports readiness. `/api/sessions` returns 501 until session storage exists.
+`app/guidance/direction.py` defines clamped pan, the initial ±0.15 direction boundaries, exponential smoothing, hysteresis, confidence gating, and a 500 ms stale timeout. `app/static/js/guidance.js` implements the same rules for the simulator. The browser `AudioEngine` uses AudioContext, OscillatorNode, GainNode, and StereoPannerNode. It pulses at 400 ms by default and uses separate football, goal, camera-centering, and loss sounds. Live audio receives fresh server tracks only. The backend loads one ball detector at startup: YOLO `sports ball` by default, or local Roboflow `soccerball` when selected. OpenCV detects the two goal markers locally on each goal or aim frame; both IDs are required for goal direction. Aim assist also runs the ball detector on that frame and reports ball and goal tracks separately. `app/sessions.py` stores local session metadata and computes measured analytics. `/api/health` reports readiness.
 
 ## Tests
 

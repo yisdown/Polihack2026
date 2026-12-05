@@ -6,7 +6,7 @@
 - [ ] Milestone 4: tracking, temporal safety states, and live audio integration implemented; manual headphone and real-ball checks pending.
 - [ ] Milestone 5: ArUco marker generation, goal detection, and aim assistance implemented; printed marker and physical goal checks pending.
 - [ ] Milestone 6: supervised training state machine and accessible coach controls implemented; manual coach usability check pending.
-- [ ] Milestone 7: SQLite sessions and measured analytics.
+- [ ] Milestone 7: SQLite live sessions and measured analytics implemented; manual browser acceptance check pending.
 - [ ] Milestone 8: trusted local HTTPS and iPhone Safari verification.
 - [ ] Milestone 9: integration, performance, accessibility, and device testing.
 - [ ] Milestone 10: hackathon demonstration and technical presentation.
@@ -56,3 +56,12 @@
 - [x] Manual attempt counts are labeled as browser-only until Milestone 7 storage exists.
 - [x] Automated training-flow and existing app tests pass.
 - [ ] Verify the stage controls and shot recording with a coach using the live camera and accessible controls.
+
+## Milestone 7 acceptance
+
+- [x] Local SQLite sessions record processed-frame metadata, mode changes, and explicit manual shot outcomes; raw camera frames are never saved.
+- [x] Session creation, event, finish, list, and detail APIs are available on localhost.
+- [x] Analytics shows measured duration, frame availability, acquisition and alignment time, confidence, losses, processing latency, and manual shot accuracy.
+- [x] Missing measurements display as unavailable, and simulation is excluded from live analytics.
+- [x] Automated session, API, WebSocket, and frontend tests pass.
+- [ ] Verify a real camera session appears in Analytics after Stop assistance and remains after server restart.

@@ -38,3 +38,14 @@ test('goal and aim modes are sent in the vision frame',async()=>{
   client.socket.reply({frame_id:1,mode:'aim',target:null});
   await pending;client.close();
 });
+
+test('session ID is included only when local recording is active',async()=>{
+  const client=new VisionSocket();await client.connect();
+  const id='a'.repeat(32);
+  const pending=client.send(1,'jpeg','aim',id);
+  assert.equal(client.socket.sent.session_id,id);
+  client.socket.reply({frame_id:1,target:null});await pending;
+  const second=client.send(2,'jpeg','goal');
+  assert.equal('session_id' in client.socket.sent,false);
+  client.socket.reply({frame_id:2,target:null});await second;client.close();
+});

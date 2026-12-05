@@ -2,12 +2,14 @@ import {AudioEngine} from './audio.js';
 import {Simulator} from './simulator.js';
 import {LiveAssistant} from './live.js';
 import {TrainingFlow,STAGE_LABELS} from './training.js';
+import {AnalyticsView} from './analytics.js';
 
 const $=selector=>document.querySelector(selector);
 const audio=new AudioEngine();
 const simulator=new Simulator(audio,render);
 const live=new LiveAssistant(audio);
 const training=new TrainingFlow();
+const analytics=new AnalyticsView();
 let lastAnnounced='';
 
 const trainingMessages={
@@ -63,7 +65,11 @@ document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click
   button.setAttribute('aria-current','page');
   document.querySelectorAll('.view').forEach(view=>view.classList.toggle('hidden',view.id!==button.dataset.view));
   if (button.dataset.view==='live') live.checkModel();
+  if (button.dataset.view==='analytics') analytics.refresh();
 }));
+
+$('#analytics-refresh').addEventListener('click',()=>analytics.refresh());
+$('#analytics-session-select').addEventListener('change',()=>analytics.render());
 
 $('#live-start').addEventListener('click',()=>live.start());
 $('#live-stop').addEventListener('click',()=>live.stop());
