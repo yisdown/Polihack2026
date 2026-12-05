@@ -30,3 +30,12 @@ test('analytics view renders measured values and labels unavailable data',async(
   view.sessions=[];view.render();
   assert.equal(get('#analytics-frames').textContent,'—');
 });
+
+test('analytics error identifies an outdated server response',async()=>{
+  globalThis.location={origin:'http://127.0.0.1:8001'};
+  const view=new AnalyticsView(async()=>({ok:false,status:501}));
+  await view.refresh();
+  assert.match(get('#analytics-status').textContent,/127\.0\.0\.1:8001/);
+  assert.match(get('#analytics-status').textContent,/HTTP 501/);
+  delete globalThis.location;
+});

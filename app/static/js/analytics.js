@@ -7,7 +7,7 @@ export class AnalyticsView {
   async refresh(){
     try{
       const response=await this.fetcher('/api/sessions');
-      if(!response.ok)throw new Error('Session API unavailable');
+      if(!response.ok)throw new Error(`Session API returned HTTP ${response.status}`);
       const payload=await response.json();
       this.sessions=payload.sessions;
       const select=$('#analytics-session-select');
@@ -21,8 +21,9 @@ export class AnalyticsView {
       }
       select.value=this.sessions.some(item=>item.id===previous)?previous:this.sessions[0]?.id||'';
       this.render();
-    }catch{
-      $('#analytics-status').textContent='Could not load local sessions. Check the server.';
+    }catch(error){
+      const origin=globalThis.location?.origin||'this server';
+      $('#analytics-status').textContent=`Could not load local sessions from ${origin}: ${error.message}. Check that this is the updated server.`;
     }
   }
   render(){
