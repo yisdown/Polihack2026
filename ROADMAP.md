@@ -4,7 +4,7 @@
 - [ ] Milestone 2: camera-free simulator, direction logic, stereo audio controls, automated tests implemented; manual headphone routing check pending.
 - [ ] Milestone 3: webcam JPEG capture, WebSocket transport, local YOLO11 Nano detection, optional local Roboflow soccerball detector, and stability fixes implemented; real-ball camera acceptance check pending.
 - [ ] Milestone 4: tracking, temporal safety states, and live audio integration implemented; manual headphone and real-ball checks pending.
-- [ ] Milestone 5: ArUco marker generation, goal detection, aim assistance.
+- [ ] Milestone 5: ArUco marker generation, goal detection, and aim assistance implemented; printed marker and physical goal checks pending.
 - [ ] Milestone 6: supervised training state machine, accessible coach controls.
 - [ ] Milestone 7: SQLite sessions and measured analytics.
 - [ ] Milestone 8: trusted local HTTPS and iPhone Safari verification.
@@ -37,3 +37,11 @@
 - [x] Stop assistance, camera loss, tab changes, and stale detection silence directional audio.
 - [x] Automated JavaScript and Python tests pass.
 - [ ] Verify left, center, right, loss, mute, speech-only mode, and Stop assistance with stereo headphones and a physical ball under coach supervision.
+
+## Milestone 5 acceptance
+
+- [x] Generate printable A4 DICT_4X4_50 markers for configurable left and right IDs (default 0 and 1).
+- [x] Goal and aim modes require both correctly ordered markers in a fresh camera frame before providing direction.
+- [x] Aim confirmation requires a stable goal midpoint within the camera's center zone; missing or stale markers stop direction.
+- [x] Automated detection, WebSocket, marker generation, and frontend audio tests pass.
+- [ ] Verify printed markers on real goalposts, left/center/right cues, one-marker loss, and headphone routing under coach supervision.

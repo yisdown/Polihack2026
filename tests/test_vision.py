@@ -22,7 +22,7 @@ def jpeg_payload(frame_id=1, width=100, height=80):
 def test_invalid_frames():
     good = jpeg_payload()
     assert decode_frame(good).width == 100
-    for bad in [{}, {**good, "frame_id": True}, {**good, "mode": "goal"},
+    for bad in [{}, {**good, "frame_id": True}, {**good, "mode": "unknown"},
                 {**good, "image": "!!!"}, jpeg_payload(width=1290)]:
         try:
             decode_frame(bad)
@@ -74,6 +74,8 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
             assert client.get("/api/health").json()["live_vision"] is True
             with client.websocket_connect("/ws/vision") as socket:
                 socket.send_text("not-json")
+                assert "error" in socket.receive_json()
+                socket.send_json([])
                 assert "error" in socket.receive_json()
                 socket.send_json(jpeg_payload())
                 result = socket.receive_json()

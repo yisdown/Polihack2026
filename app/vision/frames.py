@@ -17,6 +17,7 @@ class FrameError(ValueError):
 @dataclass(frozen=True)
 class Frame:
     frame_id: int
+    mode: str
     image: np.ndarray
     width: int
     height: int
@@ -28,8 +29,9 @@ def decode_frame(payload: object) -> Frame:
     frame_id = payload.get("frame_id")
     if isinstance(frame_id, bool) or not isinstance(frame_id, int) or frame_id < 0:
         raise FrameError("frame_id must be a non-negative integer")
-    if payload.get("mode") != "ball":
-        raise FrameError("Only ball mode is available for live vision")
+    mode = payload.get("mode")
+    if mode not in {"ball", "goal", "aim"}:
+        raise FrameError("mode must be ball, goal, or aim")
     data = payload.get("image")
     if not isinstance(data, str) or not data or len(data) > (CONFIG.maximum_frame_bytes * 4 // 3 + 8):
         raise FrameError("JPEG frame is empty or too large")
@@ -45,4 +47,4 @@ def decode_frame(payload: object) -> Frame:
     height, width = image.shape[:2]
     if width > CONFIG.maximum_frame_width or height > CONFIG.maximum_frame_height:
         raise FrameError("Frame dimensions exceed the configured limit")
-    return Frame(frame_id, image, width, height)
+    return Frame(frame_id, mode, image, width, height)

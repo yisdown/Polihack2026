@@ -30,3 +30,11 @@ test('disconnect rejects the outstanding frame',async()=>{
   client.socket.close();
   await assert.rejects(pending,/connection lost/);
 });
+
+test('goal and aim modes are sent in the vision frame',async()=>{
+  const client=new VisionSocket();await client.connect();
+  const pending=client.send(1,'jpeg','aim');
+  assert.equal(client.socket.sent.mode,'aim');
+  client.socket.reply({frame_id:1,mode:'aim',target:null});
+  await pending;client.close();
+});

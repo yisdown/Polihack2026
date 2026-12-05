@@ -13,19 +13,23 @@ export class LiveAssistant {
     this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
     this.captureRate=new RateMeter();this.sendRate=new RateMeter();this.processRate=new RateMeter();
     this.intervalMs=125;this.staleMs=500;this.quality=.82;this.captureWidth=640;this.debugLines=[];
+    this.mode='ball';this.leftMarkerId=0;this.rightMarkerId=1;
   }
   async checkModel() {
     try {
       const response=await fetch('/api/health');const data=await response.json();
       const name=data.detector==='roboflow'?'Roboflow soccerball':`YOLO ${data.model_name||'sports-ball'}`;
-      $('#model-status').textContent=data.live_vision?`${name} model ready for local detection.`:`${name} model unavailable. ${data.model_error||'Check server logs.'}`;
-      $('#live-start').disabled=!data.live_vision;
+      const goalMode=$('#live-mode').value==='goal'||$('#live-mode').value==='aim';
+      $('#model-status').textContent=goalMode?'ArUco goal-marker detection is available locally. Both printed markers are required.':data.live_vision?`${name} model ready for local detection.`:`${name} model unavailable. ${data.model_error||'Check server logs.'}`;
+      $('#live-start').disabled=goalMode?!data.goal_vision:!data.live_vision;
     } catch {$('#model-status').textContent='Cannot reach the local vision server.';$('#live-start').disabled=true;}
   }
   async start() {
     if(this.running)return;
     const run=++this.runId;
     this.running=true;this.frameId=0;this.losses=0;this.dropped=0;this.throttled=0;
+    this.mode=$('#live-mode').value||'ball';
+    $('#live-candidate-label').textContent=this.mode==='ball'?'Best ball candidate':'Goal markers';
     this.lastAudioStatus=null;
     this.captureRate.reset();this.sendRate.reset();this.processRate.reset();this.debugLines=[];
     $('#live-losses').textContent='0';this.updateMetrics();this.status('SEARCHING','Connecting to local vision…');
@@ -45,10 +49,11 @@ export class LiveAssistant {
       const config=await response.json();
       this.intervalMs=1000/config.maximum_frame_fps;this.staleMs=config.stale_timeout_ms;
       this.quality=config.jpeg_quality;this.captureWidth=config.capture_width;
+      this.leftMarkerId=config.goal_left_marker_id;this.rightMarkerId=config.goal_right_marker_id;
       await socket.connect();
       await camera.start({width:this.captureWidth});
       if(this.runId!==run){camera.stop();socket.close();return;}
-      this.status('SEARCHING','Camera active. Searching for a sports ball.');
+      this.status('SEARCHING',this.mode==='ball'?'Camera active. Searching for a sports ball.':'Camera active. Searching for both goalpost markers.');
       this.schedule(run,0);
     } catch(error) {if(this.runId===run)this.stop(error.message,'ERROR');else{camera.stop();socket.close();}}
   }
@@ -69,7 +74,7 @@ export class LiveAssistant {
       this.captureRate.mark(performance.now());
       const id=++this.frameId;
       const sentAt=performance.now();
-      const response=this.socket.send(id,frame.image);
+      const response=this.socket.send(id,frame.image,this.mode);
       this.sendRate.mark(sentAt);
       const result=await response;
       if(!this.running||this.runId!==run)return;
@@ -83,7 +88,7 @@ export class LiveAssistant {
         this.processRate.mark(now);
         $('#live-processing').textContent=`${Math.round(result.processing_ms)} ms`;
         $('#live-latency').textContent=`${Math.round(elapsed)} ms`;
-        $('#live-candidate').textContent=result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None';
+        $('#live-candidate').textContent=this.mode==='ball'?(result.candidate_count?`${(result.max_candidate_confidence*100).toFixed(1)}%`:'None'):`${result.marker_count??0} / 2`;
         if(elapsed>this.staleMs){
           this.dropped++;
           this.clearTarget();this.status('SEARCHING','Vision response became stale; current direction withheld.');
@@ -108,16 +113,18 @@ export class LiveAssistant {
     const retained=result.track;
     if(result.target_lost_event){this.losses++;$('#live-losses').textContent=String(this.losses);}
     if(target){
-      this.box(target.bbox,false,`BALL ${Math.round(target.confidence*100)}%`);
+      if(this.mode==='ball')this.box(target.bbox,false,`BALL ${Math.round(target.confidence*100)}%`);
+      else this.box([target.center[0]-7,target.center[1]-7,target.center[0]+7,target.center[1]+7],false,'GOAL CENTER');
       $('#live-direction').textContent=target.direction.toUpperCase();
-      $('#live-confidence').textContent=`${Math.round(target.confidence*100)}%`;
+      $('#live-confidence').textContent=this.mode==='ball'?`${Math.round(target.confidence*100)}%`:'Both markers';
       const centered=result.status==='aligned';
-      this.status(centered?'BALL CENTERED':'TRACKING',centered?'Ball centered in the camera image. Body alignment is not confirmed.':`Ball detected ${target.direction} in the camera image.`);
-      this.audio?.setTarget({pan:target.pan,direction:target.direction},'ball');
-      if(centered&&this.lastAudioStatus!=='aligned')this.audio?.confirm('Ball centered in the camera image');
+      const noun=this.mode==='ball'?'Ball':'Goal midpoint';
+      this.status(centered?`${this.mode==='ball'?'BALL':'GOAL'} CENTERED`:'TRACKING',centered?`${noun} centered in the camera image. Body alignment is not confirmed.`:`${noun} detected ${target.direction} in the camera image.`);
+      this.audio?.setTarget({pan:target.pan,direction:target.direction},this.mode==='ball'?'ball':'goal');
+      if(centered&&this.lastAudioStatus!=='aligned'&&(this.mode==='ball'||this.mode==='aim'))this.audio?.confirm(`${noun} centered in the camera image`);
       this.lastAudioStatus=result.status;
       this.watchStale(age);
-    } else if(retained){
+    } else if(this.mode==='ball'&&retained){
       this.box(retained.bbox,true,`LAST SEEN ${Math.round(retained.age_ms)} ms AGO`);
       $('#live-direction').textContent=`LAST ${retained.last_direction.toUpperCase()}`;
       $('#live-confidence').textContent=`${Math.round(retained.last_confidence*100)}% last`;
@@ -128,7 +135,12 @@ export class LiveAssistant {
       clearTimeout(this.staleTimer);
       this.clearTarget();
       this.lastAudioStatus=null;
-      this.status(result.status==='target_lost'?'TARGET LOST':'SEARCHING',result.status==='target_lost'?'Target lost. Current direction withheld.':'Searching for a fresh sports ball detection.');
+      const detail=this.mode==='ball'?'Searching for a fresh sports ball detection.':'Both goalpost markers are required for direction. Check visibility and placement.';
+      this.status(result.status==='target_lost'?'TARGET LOST':'SEARCHING',result.status==='target_lost'?'Target lost. Current direction withheld.':detail);
+    }
+    if(this.mode!=='ball')for(const marker of result.markers||[]){
+      const side=marker.id===this.leftMarkerId?'LEFT':marker.id===this.rightMarkerId?'RIGHT':'OTHER';
+      this.box(marker.bbox,false,`${side} ID ${marker.id}`);
     }
     if(result.target_lost_event&&!target)this.audio?.lost();
     $('#live-age').textContent=result.detection_age_ms==null?'—':`${Math.round(result.detection_age_ms+elapsed)} ms`;

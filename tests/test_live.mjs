@@ -109,3 +109,32 @@ test('live audio rejects old or nonfresh targets and expires without new frames'
   assert.equal(calls.at(-1),null);
   live.stop();
 });
+
+test('goal audio requires both fresh markers and aim confirmation needs aligned status',()=>{
+  const calls=[];
+  const audio={setTarget:(...args)=>calls.push(['target',...args]),confirm:message=>calls.push(['confirm',message]),lost:()=>calls.push(['lost']),stop(){}};
+  const live=new LiveAssistant(audio);live.mode='aim';live.running=true;live.staleMs=500;
+  const frame={width:640,height:360};
+  const left={id:0,bbox:[80,130,159,209]};
+  const right={id:1,bbox:[480,130,559,209]};
+  const target={type:'goal',fresh:true,center:[320,170],direction:'center',pan:0};
+  live.render({mode:'aim',status:'tracking',markers:[left,right],target,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.deepEqual(calls.at(-1),['target',{pan:0,direction:'center'},'goal']);
+  assert.equal(calls.filter(call=>call[0]==='confirm').length,0);
+  live.render({mode:'aim',status:'aligned',markers:[left,right],target,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.equal(calls.filter(call=>call[0]==='confirm').length,1);
+  live.render({mode:'aim',status:'target_lost',markers:[left],marker_count:1,target:null,track:null,target_lost_event:true,detection_age_ms:125},frame);
+  assert.equal(document.querySelector('#live-direction').textContent,'—');
+  assert.deepEqual(calls.at(-1),['lost']);
+  live.stop();
+});
+
+test('one visible goal marker remains drawn while direction is withheld',()=>{
+  const live=new LiveAssistant();live.mode='goal';
+  const labels=[];live.box=(bbox,retained,label)=>labels.push(label);
+  live.render({mode:'goal',status:'searching',markers:[{id:0,bbox:[80,130,159,209]}],
+    marker_count:1,target:null,track:null,target_lost_event:false,detection_age_ms:null},
+    {width:640,height:360});
+  assert.deepEqual(labels,['LEFT ID 0']);
+  assert.equal(document.querySelector('#live-direction').textContent,'—');
+});

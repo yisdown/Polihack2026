@@ -35,6 +35,8 @@ class Config:
     model_path: str = os.getenv("BLINDKICK_MODEL_PATH", "yolo11n.pt")
     detector_backend: str = os.getenv("BLINDKICK_DETECTOR", "yolo").lower()
     roboflow_model_id: str = "ball_detection-e6g8x-rd4cj/2"
+    goal_left_marker_id: int = _integer("BLINDKICK_GOAL_LEFT_ID", 0)
+    goal_right_marker_id: int = _integer("BLINDKICK_GOAL_RIGHT_ID", 1)
 
     def __post_init__(self):
         if not (0 < self.retention_confidence_threshold < self.confidence_threshold <= 1):
@@ -48,6 +50,10 @@ class Config:
             raise ValueError("Invalid capture or model configuration")
         if self.detector_backend not in {"yolo", "roboflow"}:
             raise ValueError("BLINDKICK_DETECTOR must be yolo or roboflow")
+        if (not 0 <= self.goal_left_marker_id < 50 or
+                not 0 <= self.goal_right_marker_id < 50 or
+                self.goal_left_marker_id == self.goal_right_marker_id):
+            raise ValueError("Goal marker IDs must be distinct values from DICT_4X4_50")
 
 
 CONFIG = Config()

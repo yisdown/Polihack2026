@@ -8,7 +8,7 @@ from pathlib import Path
 from time import monotonic
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.config import CONFIG
@@ -17,6 +17,7 @@ from app.vision.frames import FrameError, decode_frame
 from app.vision.processor import VisionProcessor
 from app.vision.rate_limit import FrameRateLimiter
 from app.vision.roboflow_detector import load_roboflow_detector
+from scripts.generate_markers import marker_svg
 
 STATIC = Path(__file__).parent / "static"
 
@@ -61,7 +62,7 @@ def index():
 def health():
     ready = app.state.detector is not None
     return {"app": "ready", "model": "ready" if ready else "unavailable",
-            "live_vision": ready, "simulation": "ready",
+            "live_vision": ready, "goal_vision": True, "simulation": "ready",
             "detector": CONFIG.detector_backend,
             "model_name": (Path(CONFIG.model_path).name if CONFIG.detector_backend == "yolo"
                            else CONFIG.roboflow_model_id),
@@ -88,7 +89,10 @@ def config():
             "maximum_frame_fps": CONFIG.maximum_frame_fps,
             "maximum_frame_bytes": CONFIG.maximum_frame_bytes,
             "maximum_frame_width": CONFIG.maximum_frame_width,
-            "maximum_frame_height": CONFIG.maximum_frame_height}
+            "maximum_frame_height": CONFIG.maximum_frame_height,
+            "goal_marker_dictionary": "DICT_4X4_50",
+            "goal_left_marker_id": CONFIG.goal_left_marker_id,
+            "goal_right_marker_id": CONFIG.goal_right_marker_id}
 
 
 @app.get("/api/sessions")
@@ -96,14 +100,19 @@ def sessions():
     raise HTTPException(status_code=501, detail="Session analytics arrive in milestone 7")
 
 
+@app.get("/api/goal-marker/{side}.svg")
+def goal_marker(side: str):
+    ids = {"left": CONFIG.goal_left_marker_id, "right": CONFIG.goal_right_marker_id}
+    if side not in ids:
+        raise HTTPException(status_code=404, detail="Use left or right goal marker")
+    return Response(marker_svg(ids[side], side), media_type="image/svg+xml",
+                    headers={"Content-Disposition": f'inline; filename="goal_{side}_{ids[side]}.svg"'})
+
+
 @app.websocket("/ws/vision")
 async def vision(websocket: WebSocket):
     await websocket.accept()
     detector = app.state.detector
-    if detector is None:
-        await websocket.send_json({"error": "Live vision model is unavailable", "frame_id": None})
-        await websocket.close(code=1013)
-        return
     processor = VisionProcessor(detector)
     limiter = FrameRateLimiter(CONFIG.maximum_frame_fps)
     last_frame_id = -1
@@ -117,20 +126,25 @@ async def vision(websocket: WebSocket):
                 if message.get("text") is None:
                     raise FrameError("Send a JSON object with a base64 JPEG image")
                 payload = json.loads(message["text"])
-                if isinstance(payload, dict) and type(payload.get("frame_id")) is int:
+                if not isinstance(payload, dict):
+                    raise FrameError("Frame must be a JSON object")
+                if type(payload.get("frame_id")) is int:
                     frame_id = payload["frame_id"]
                 if frame_id is None or frame_id < 0:
                     raise FrameError("frame_id must be a non-negative integer")
-                if payload.get("mode") != "ball":
-                    raise FrameError("Only ball mode is available for live vision")
+                mode = payload.get("mode")
+                if mode not in {"ball", "goal", "aim"}:
+                    raise FrameError("mode must be ball, goal, or aim")
+                if mode == "ball" and detector is None:
+                    raise FrameError("Live ball model is unavailable")
                 now_ms = monotonic() * 1000
                 if frame_id is not None and frame_id <= last_frame_id:
-                    await websocket.send_json({"frame_id": frame_id, "mode": "ball", "target": None,
+                    await websocket.send_json({"frame_id": frame_id, "mode": mode, "target": None,
                                                "status": "dropped", "reason": "duplicate_or_out_of_order",
                                                "next_frame_after_ms": round(limiter.remaining_ms(now_ms), 1)})
                     continue
                 if limiter.remaining_ms(now_ms) > 0:
-                    await websocket.send_json({"frame_id": frame_id, "mode": "ball", "target": None,
+                    await websocket.send_json({"frame_id": frame_id, "mode": mode, "target": None,
                                                "status": "throttled", "reason": "rate_limit",
                                                "next_frame_after_ms": round(limiter.remaining_ms(now_ms), 1)})
                     continue

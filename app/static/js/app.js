@@ -34,6 +34,10 @@ document.querySelectorAll('.tab').forEach(button=>button.addEventListener('click
 
 $('#live-start').addEventListener('click',()=>live.start());
 $('#live-stop').addEventListener('click',()=>live.stop());
+$('#live-mode').addEventListener('change',()=>{
+  if(live.running)live.stop('Mode changed. Start assistance again.');
+  live.checkModel();
+});
 
 for (const [id,property,scale] of [['ball-x','ballX',100],['goal-x','goalX',100],['confidence','confidence',100]]) {
   $(`#${id}`).addEventListener('input',event=>{
