@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, and two-marker ArUco goal guidance through a laptop webcam. An optional local Roboflow soccerball detector is available for comparison. Physical headphone routing, real-ball detection, and printed marker placement still need manual verification. Coach workflow, analytics, and mobile HTTPS are roadmap work. The interface labels these features accordingly.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance through a laptop webcam, and a manual coach training flow. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, and real-ball detection still need manual verification. Persisted analytics and mobile HTTPS are roadmap work. The interface labels these features accordingly.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -79,6 +79,15 @@ Simulation values are synthetic. A centered goal means only that its simulated i
 4. Stop assistance, select **Aim assist**, and start again. Move the camera view left and right relative to the marker pair. A distinct goal tone gives image-space direction. Hold the midpoint in the central zone for at least 300 ms to hear one confirmation tone. Cover a marker or press **Stop assistance** to confirm the cue stops.
 
 You can test marker recognition by placing the two printed sheets on a wall when a goal is unavailable. This checks only the camera and audio path. The default dictionary is OpenCV `DICT_4X4_50`. To change IDs, set `BLINDKICK_GOAL_LEFT_ID` and `BLINDKICK_GOAL_RIGHT_ID` to different values from 0 to 49 before starting the server; the app's marker links then use those IDs. Run `python scripts/generate_markers.py` to save printable SVG copies to `app/static/markers/`. Goal and aim modes work even if the YOLO ball model is unavailable.
+
+## Supervised training flow
+
+1. Open **Coach**, check that a coach or guide is present, and select **Start supervised session**. The first stage is **Find ball**.
+2. The coach advances through ball review, goal search, goal review, and **Await coach confirmation** using the labeled buttons. The coach can manually select an earlier stage when needed. Camera detections never advance the training stage or authorize movement or a shot.
+3. Use **Live assistant** for ball or goal guidance. Its compact training controls let the coach advance stages while the camera remains visible. Switching to the Coach view stops the camera and audio, so restart live assistance after returning.
+4. After the coach confirms readiness in person, explicitly record a successful or missed shot. Recording an outcome moves the flow to **Reset for next attempt** and stops live assistance. Advance to **Find ball** to begin another attempt, or end the session.
+
+Attempt counts are manual and exist only in the current browser tab. They are cleared on refresh and are not written to the server. SQLite session storage and analytics are Milestone 7 work.
 
 The browser sends at most one JPEG frame per response over the local WebSocket. Capture is at most 640 pixels wide by default and preserves the webcam aspect ratio. The backend caps input at 1.5 MB and 1280×720, limits processing to 8 FPS, and runs detection outside the async event loop. Server responses tell the browser when the next frame is permitted; normal throttling is counted separately from errors and losses. It does not save raw frames. Live audio uses only fresh detections, and stops on a missed or stale target, connection loss, or Stop assistance. Manual headphone, physical-ball, and printed-goal-marker verification remain pending.
 

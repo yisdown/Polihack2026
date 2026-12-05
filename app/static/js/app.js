@@ -1,12 +1,45 @@
 import {AudioEngine} from './audio.js';
 import {Simulator} from './simulator.js';
 import {LiveAssistant} from './live.js';
+import {TrainingFlow,STAGE_LABELS} from './training.js';
 
 const $=selector=>document.querySelector(selector);
 const audio=new AudioEngine();
 const simulator=new Simulator(audio,render);
 const live=new LiveAssistant(audio);
+const training=new TrainingFlow();
 let lastAnnounced='';
+
+const trainingMessages={
+  FIND_BALL:'Use Find ball in the live view. A coach advances the stage manually.',
+  BALL_ALIGNED:'Ball image position reviewed by the coach. This does not confirm body alignment.',
+  FIND_GOAL:'Use Find goal or Aim assist in the live view. A coach advances the stage manually.',
+  GOAL_ALIGNED:'Goal image position reviewed by the coach. This does not confirm body alignment.',
+  AWAIT_COACH_CONFIRMATION:'Waiting for the coach to confirm readiness in person.',
+  RECORD_ATTEMPT:'Coach confirmation recorded. Enter the observed shot outcome manually.',
+  RESET:'Outcome recorded or stage reset. Advance to Find ball for another attempt.',
+  IDLE:'Check coach presence, then start a supervised session.'
+};
+
+function renderTraining(message=trainingMessages[training.stage]){
+  document.querySelectorAll('[data-training-stage]').forEach(node=>node.textContent=STAGE_LABELS[training.stage]);
+  $('#training-message').textContent=message;
+  const {attempts,successes,misses}=training.summary;
+  $('#training-attempts').textContent=String(attempts);
+  $('#training-successes').textContent=String(successes);
+  $('#training-misses').textContent=String(misses);
+  const active=training.stage!=='IDLE',present=training.coachPresent;
+  const canAdvance=['FIND_BALL','BALL_ALIGNED','FIND_GOAL','GOAL_ALIGNED','RESET'].includes(training.stage);
+  document.querySelectorAll('[data-training-action]').forEach(button=>{
+    const action=button.dataset.trainingAction;
+    button.disabled=action==='start'?!present||active:
+      action==='end'?!active:
+      action==='advance'?!present||!canAdvance:
+      action==='confirm'?!present||training.stage!=='AWAIT_COACH_CONFIRMATION':
+      action==='set-stage'?!present||!active:
+      !present||training.stage!=='RECORD_ATTEMPT'||!training.coachConfirmed;
+  });
+}
 
 function render({status,target,mode,confidence}) {
   const names={paused:'PAUSED',searching:'SEARCHING',tracking:'TRACKING',aligned:'ALIGNED',target_lost:'TARGET LOST'};
@@ -38,6 +71,33 @@ $('#live-mode').addEventListener('change',()=>{
   if(live.running)live.stop('Mode changed. Start assistance again.');
   live.checkModel();
 });
+$('#coach-present').addEventListener('change',event=>{
+  training.setCoachPresent(event.target.checked);
+  if(!training.coachPresent){
+    if(live.running)live.stop('Assistance stopped because coach supervision ended.');
+    if(simulator.active)simulator.stop();
+  }
+  renderTraining();
+});
+document.querySelectorAll('[data-training-action]').forEach(button=>button.addEventListener('click',()=>{
+  const action=button.dataset.trainingAction;
+  try{
+    if(action==='start')training.start();
+    else if(action==='advance')training.advance();
+    else if(action==='confirm')training.confirm();
+    else if(action==='success'||action==='miss'){
+      training.record(action);
+      if(live.running)live.stop('Shot outcome recorded. Start assistance for the next attempt.');
+    }
+    else if(action==='set-stage')training.setStage($('#coach-stage-select').value);
+    else if(action==='end'){
+      training.end();
+      if(live.running)live.stop('Supervised session ended.');
+      if(simulator.active)simulator.stop();
+    }
+    renderTraining();
+  }catch(error){renderTraining(error.message);}
+}));
 
 for (const [id,property,scale] of [['ball-x','ballX',100],['goal-x','goalX',100],['confidence','confidence',100]]) {
   $(`#${id}`).addEventListener('input',event=>{
@@ -79,4 +139,5 @@ document.addEventListener('visibilitychange',()=>{
 });
 window.addEventListener('pagehide',()=>{simulator.stop();live.stop();});
 render({status:'paused',target:null,mode:'ball',confidence:.9});
+renderTraining();
 live.checkModel();

@@ -5,7 +5,7 @@
 - [ ] Milestone 3: webcam JPEG capture, WebSocket transport, local YOLO11 Nano detection, optional local Roboflow soccerball detector, and stability fixes implemented; real-ball camera acceptance check pending.
 - [ ] Milestone 4: tracking, temporal safety states, and live audio integration implemented; manual headphone and real-ball checks pending.
 - [ ] Milestone 5: ArUco marker generation, goal detection, and aim assistance implemented; printed marker and physical goal checks pending.
-- [ ] Milestone 6: supervised training state machine, accessible coach controls.
+- [ ] Milestone 6: supervised training state machine and accessible coach controls implemented; manual coach usability check pending.
 - [ ] Milestone 7: SQLite sessions and measured analytics.
 - [ ] Milestone 8: trusted local HTTPS and iPhone Safari verification.
 - [ ] Milestone 9: integration, performance, accessibility, and device testing.
@@ -44,4 +44,14 @@
 - [x] Goal and aim modes require both correctly ordered markers in a fresh camera frame before providing direction.
 - [x] Aim confirmation requires a stable goal midpoint within the camera's center zone; missing or stale markers stop direction.
 - [x] Automated detection, WebSocket, marker generation, and frontend audio tests pass.
+- [x] User reported that the printed markers are detected and tracked in the local setup.
 - [ ] Verify printed markers on real goalposts, left/center/right cues, one-marker loss, and headphone routing under coach supervision.
+
+## Milestone 6 acceptance
+
+- [x] Human-controlled stages follow IDLE → FIND_BALL → BALL_ALIGNED → FIND_GOAL → GOAL_ALIGNED → AWAIT_COACH_CONFIRMATION → RECORD_ATTEMPT → RESET.
+- [x] A coach or guide must be marked present; readiness confirmation is required before recording a manual success or miss.
+- [x] Coach controls and live-view stage controls are keyboard-accessible and labeled; camera detections never advance stages automatically.
+- [x] Manual attempt counts are labeled as browser-only until Milestone 7 storage exists.
+- [x] Automated training-flow and existing app tests pass.
+- [ ] Verify the stage controls and shot recording with a coach using the live camera and accessible controls.
