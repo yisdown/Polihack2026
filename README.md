@@ -1,6 +1,43 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that printed markers track and the iPhone HTTPS camera detects a ball candidate; physical goalpost placement, headphone routing, and the corrected mobile overlay still need manual verification.
+**BlindKick AI** este un prototip de antrenament supravegheat pentru fotbaliști nevăzători sau cu deficiențe de vedere. Camera detectează mingea cu YOLO și poarta prin doi markeri ArUco; aplicația transformă poziția lor orizontală din imagine în semnale stereo.
+
+*English summary: BlindKick is a supervised football training prototype that turns camera-image direction into stereo cues.*
+
+> **Stadiu:** codul pentru simulare, detecție, urmărire, sunet și statistici este implementat. Testarea completă pe iPhone, cu minge, markeri montați pe poartă și AirPods, rămâne deschisă. Aplicația nu detectează obstacole și nu confirmă poziția corpului, distanța sau siguranța unui șut.
+
+## Pentru jurați: începeți aici
+
+| Dacă aveți... | Deschideți | Ce vedeți |
+| --- | --- | --- |
+| 1 minut | [Prezentarea tehnică PDF](output/pdf/blindkick-full-technical-presentation.pdf) | Problema, arhitectura, datele măsurate și limitele. |
+| 5 minute | [Turul codului și explicația sistemului](docs/ARCHITECTURE_RO.md) | Diagramă, traseul unui cadru, algoritmi, sunet, teste și greșeli corectate. |
+| Timp de rulat proiectul | [Pornire locală](#run) și [testare](#tests) | Aplicația pe laptop și comenzile pentru testele automate. |
+| Timp de verificat deciziile | [ROADMAP.md](ROADMAP.md) și [rezultatele măsurate](#tests) | Ce este implementat, ce este încă de verificat și compromisul dintre modele. |
+
+**Traseul principal prin cod:** [interfața](app/static/index.html) → [captură](app/static/js/camera.js) → [transport WebSocket](app/static/js/websocket.js) → [server](app/main.py) → [procesare vizuală](app/vision/processor.py) → [urmărire](app/vision/tracker.py) / [markeri](app/vision/goal_detector.py) → [ghidare în interfață](app/static/js/live.js) → [sunet](app/static/js/audio.js). [Configurația](app/config.py), [statisticile](app/sessions.py) și [testele](tests/) completează traseul.
+
+```mermaid
+flowchart LR
+    A[Camera iPhone / laptop] --> B[Browser: JPEG și ID cadru]
+    B -->|WSS / WS, un cadru în așteptare| C[FastAPI]
+    C --> D[YOLO: candidați minge]
+    C --> E[OpenCV ArUco: doi markeri]
+    D --> F[Urmărire și verificarea vechimii]
+    E --> F
+    F -->|Poziție în imagine și stare| G[Browser: sunet stereo și chenar]
+    F --> H[(SQLite: doar metadate)]
+```
+
+Simularea funcționează fără cameră sau model. Interfața oferă **Simulation**, **Live assistant**, **Analytics** și **Settings**. În modul **Aim Assist**, sunetele mingii și porții alternează. [Notițele în română pentru prezentare](output/pdf/blindkick-technical-presenter-notes.md) includ un discurs de trei minute și răspunsuri pentru întrebări.
+
+**Dovezi verificabile:** 50 de teste Python și 49 JavaScript trec. Într-o comparație offline pe 369 de cadre cu aceeași minge, proporția cadrelor cu țintă urmărită recent a fost 71,3% pentru YOLO11 Nano / 640 și 88,6% pentru YOLO11 Small / 960. Aceste valori **nu reprezintă precizia detectorului**; lipsesc imagini etichetate independent și un test complet pe iPhone.
+
+## Ghidurile detaliate
+
+- [Arhitectura explicată de la început la sfârșit](docs/ARCHITECTURE_RO.md) — pentru a înțelege codul și a-l prezenta.
+- [ROADMAP.md](ROADMAP.md) — stadiul fiecărei funcții și verificările manuale rămase.
+- Mai jos: instrucțiuni complete pentru [pornire](#run), [iPhone prin HTTPS](#try-on-an-iphone-over-local-https), [simulare](#use-the-simulator), [detecție live](#try-live-football-detection), [teste](#tests) și [limite](#privacy-and-limitations).
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
