@@ -39,7 +39,10 @@ class Config:
     roboflow_model_id: str = "ball_detection-e6g8x-rd4cj/2"
     goal_left_marker_id: int = _integer("BLINDKICK_GOAL_LEFT_ID", 0)
     goal_right_marker_id: int = _integer("BLINDKICK_GOAL_RIGHT_ID", 1)
-    database_path: str = os.getenv("BLINDKICK_DB_PATH", "data/sessions.sqlite3")
+    database_path: str = os.getenv(
+        "BLINDKICK_DB_PATH",
+        "/tmp/blindkick-sessions.sqlite3" if os.getenv("VERCEL") else "data/sessions.sqlite3",
+    )
 
     def __post_init__(self):
         if not (0 < self.model_candidate_floor < self.retention_confidence_threshold < self.confidence_threshold <= 1):

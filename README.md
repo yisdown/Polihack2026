@@ -4,6 +4,14 @@ An experimental, **supervised** football training assistant for blind and visual
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
+## Vercel preview deployment
+
+This repository includes a Vercel FastAPI configuration for a **technical preview** of live detection. The deployment has not been verified on Vercel yet. Import `https://github.com/yisdown/Polihack2026` in Vercel and set **Root Directory** to `blindkick-ai`. Leave the framework detected as FastAPI and use the repository's build command. Enable Fluid Compute and confirm that the project is eligible for **Large Functions**: the installed YOLO/PyTorch dependencies exceed the standard Python function size limit. The build downloads the default `yolo11n.pt` weights; no model weights or API key are committed. The Vercel Python runtime defaults to Python 3.12, while the local instructions below use 3.11.
+
+Before sharing the preview link, enable Vercel Deployment Protection for the project and invite only your team. The app has no user accounts or per-user authorization. Keep any Roboflow key out of Git; this preview uses the default YOLO backend. On the deployment, check `/api/health` for `"live_vision": true`, then test the HTTPS page, WSS camera connection, fresh ball and marker detections, audio direction, and Stop assistance on an iPhone with a coach or guide. A successful build alone does not establish live detection performance.
+
+Vercel functions have temporary local storage. This preview puts SQLite under `/tmp`, so sessions and analytics can disappear on a restart and are not shared reliably across function instances. Do not rely on cloud analytics or the UI's local-session wording for durable records. A persistent database and a live iPhone acceptance test are required before treating the hosted version as a full release. WebSocket connections also end at the function duration limit; start assistance again if the connection ends. The 500 ms freshness watchdog still silences stale guidance.
+
 ## Run
 
 Use Python **3.11** and Node.js 20+ (Node is needed only for JavaScript tests). On macOS with Homebrew, install Python first if `python3.11` is missing:
