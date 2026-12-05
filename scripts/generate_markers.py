@@ -21,9 +21,7 @@ def marker_svg(marker_id: int, side: str) -> str:
             f'viewBox="0 0 210 297"><rect width="210" height="297" fill="white"/>'
             f'<g fill="black" shape-rendering="crispEdges">{"".join(rectangles)}</g>'
             f'<text x="105" y="218" text-anchor="middle" font-size="7" '
-            f'font-family="sans-serif">{side.upper()} GOALPOST · ID {marker_id} · DICT_4X4_50</text>'
-            f'<text x="105" y="229" text-anchor="middle" font-size="5" '
-            f'font-family="sans-serif">Print at 100% on A4. Keep white margin visible.</text></svg>')
+            f'font-family="sans-serif">{side.upper()} GOALPOST · ID {marker_id} · DICT_4X4_50</text></svg>')
 
 
 def generate(directory: Path, left_id: int, right_id: int) -> list[Path]:
