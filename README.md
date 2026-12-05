@@ -49,7 +49,7 @@ An iPhone cannot use the Mac's `http://127.0.0.1` address. Its camera needs a [s
    python scripts/run_https.py --cert certs/blindkick.pem --key certs/blindkick-key.pem --lan
    ```
 
-   `--lan` explicitly opens port 8443 on the Mac's network interfaces. Without it, the HTTPS launcher listens only on `127.0.0.1`. If macOS asks about incoming connections, allow them only on your trusted private network.
+   If you generated `certs/` from the parent `Polihack2026-1` directory, stay there and run `python blindkick-ai/scripts/run_https.py --cert certs/blindkick.pem --key certs/blindkick-key.pem --lan` instead. `--lan` explicitly opens port 8443 on the Mac's network interfaces. Without it, the HTTPS launcher listens only on `127.0.0.1`. If macOS asks about incoming connections, allow them only on your trusted private network.
 
 3. On the Mac, run `mkcert -CAROOT`. AirDrop **only** the `rootCA.pem` file from that directory to the iPhone. Install the profile on the iPhone, then enable full trust in **Settings → General → About → Certificate Trust Settings**. Never share `rootCA-key.pem` or `certs/blindkick-key.pem`. [mkcert's iOS instructions](https://github.com/FiloSottile/mkcert#mobile-devices) and [Apple's certificate trust steps](https://developer.apple.com/library/archive/qa/qa1948/_index.html) describe this device setup.
 
