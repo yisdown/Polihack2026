@@ -4,6 +4,7 @@ export class AudioEngine {
     this.speechOnly=false; this.intervalMs=400; this.active=false; this.timer=null;
     this.target=null; this.lastSpoken=''; this.lastSpeechAt=0;
     this.lastLostAt=-Infinity;
+    this.lastPulseAt=-Infinity;this.ballSizeCue=null;
     this.pendingTones=new Set();this.activeTones=new Set();
   }
   async start() {
@@ -12,31 +13,60 @@ export class AudioEngine {
     return this.context.state==='running';
   }
   setTarget(target, mode='ball') {
+    const previous=this.target;
     this.target=target ? {...target,mode} : null;
-    if(!target)this.silence();
+    if(!target){this.ballSizeCue=null;this.silence();}
+    else if(mode==='ball'&&Number.isFinite(target.sizeCue)){
+      const cue=Math.max(0,Math.min(1,target.sizeCue));
+      this.ballSizeCue=this.ballSizeCue==null?cue:.65*this.ballSizeCue+.35*cue;
+    }else this.ballSizeCue=null;
     if (this.speechOnly && target) this.speakDirection(target.direction);
+    if(this.active&&target&&(!previous||previous.mode!==mode)){
+      clearTimeout(this.timer);this.timer=null;
+      if(performance.now()-this.lastPulseAt>=220)this.pulse();
+      this.scheduleNextPulse();
+    }
   }
   setActive(value) {
     this.active=value;
-    clearInterval(this.timer); this.timer=null;
-    if (value) this.timer=setInterval(()=>this.pulse(),this.intervalMs);
+    clearTimeout(this.timer); this.timer=null;
+    if (value) this.scheduleNextPulse();
     if (!value) this.target=null;
   }
   setIntervalMs(ms) {
     this.intervalMs=Math.max(300,Math.min(800,ms));
-    if (this.active) this.setActive(true);
+    if (this.active){clearTimeout(this.timer);this.timer=null;this.scheduleNextPulse();}
+  }
+  effectiveIntervalMs() {
+    if(this.target?.mode!=='ball'||this.ballSizeCue==null)return this.intervalMs;
+    return Math.max(240,Math.min(900,Math.round(this.intervalMs*(1.55-.9*this.ballSizeCue))));
+  }
+  scheduleNextPulse() {
+    if(!this.active)return;
+    this.timer=setTimeout(()=>{
+      this.timer=null;this.pulse();this.scheduleNextPulse();
+    },this.effectiveIntervalMs());
   }
   pulse() {
     if (!this.active || !this.target || this.muted || this.speechOnly) return;
     if (!this.context || this.context.state!=='running') return;
     const {pan,mode}=this.target;
-    const frequency=mode==='goal'?650:410;
-    this.tone(frequency,pan,mode==='goal'?.09:.075);
-    if (mode==='goal') this.scheduleTone(()=>{
-      if (this.active && this.target && !this.muted && !this.speechOnly) this.tone(780,pan,.07);
-    },125);
+    this.lastPulseAt=performance.now();
+    if(mode==='goal'){
+      this.tone(650,pan,.09);
+      this.scheduleTone(()=>{
+        if(this.active&&this.target?.mode==='goal'&&!this.muted&&!this.speechOnly)this.tone(780,this.target.pan,.07);
+      },125);
+    }else{
+      const pitch=Math.round(440+110*(this.ballSizeCue??0));
+      this.tone(pitch,pan,.11,.6);
+      this.scheduleTone(()=>{
+        if(this.active&&this.target?.mode==='ball'&&!this.muted&&!this.speechOnly)
+          this.tone(Math.round(pitch*1.25),this.target.pan,.13,.42);
+      },75);
+    }
   }
-  tone(frequency,pan=0,duration=.1) {
+  tone(frequency,pan=0,duration=.1,level=1) {
     if (!this.context || this.context.state!=='running' || this.muted) return;
     const ctx=this.context, start=ctx.currentTime;
     const oscillator=ctx.createOscillator(), gain=ctx.createGain(), panner=ctx.createStereoPanner();
@@ -44,7 +74,7 @@ export class AudioEngine {
     oscillator.type='sine'; oscillator.frequency.value=frequency;
     panner.pan.value=Math.max(-1,Math.min(1,pan));
     gain.gain.setValueAtTime(0,start);
-    gain.gain.linearRampToValueAtTime(this.volume,start+.012);
+    gain.gain.linearRampToValueAtTime(this.volume*level,start+.012);
     gain.gain.exponentialRampToValueAtTime(.001,start+duration);
     oscillator.connect(gain).connect(panner).connect(ctx.destination);
     oscillator.start(start); oscillator.stop(start+duration+.01);
@@ -95,5 +125,6 @@ export class AudioEngine {
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     this.lastSpoken='';
     this.lastLostAt=-Infinity;
+    this.lastPulseAt=-Infinity;this.ballSizeCue=null;
   }
 }

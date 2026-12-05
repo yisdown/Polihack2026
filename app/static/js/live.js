@@ -6,6 +6,14 @@ import {previewGeometry,mapBox,canvasBackingSize} from './preview_geometry.js';
 const $=selector=>document.querySelector(selector);
 const rateText=meter=>meter.rate()==null?'—':`${meter.rate().toFixed(1)} fps`;
 
+export function ballSizeCue(bbox,frameWidth,frameHeight) {
+  if(!Array.isArray(bbox)||bbox.length!==4||!(frameWidth>0&&frameHeight>0))return null;
+  const width=bbox[2]-bbox[0],height=bbox[3]-bbox[1];
+  if(!(width>0&&height>0))return null;
+  const diameter=Math.sqrt(width*height)/Math.min(frameWidth,frameHeight);
+  return Math.max(0,Math.min(1,(diameter-.035)/.185));
+}
+
 export class LiveAssistant {
   constructor(audio=null) {
     this.audio=audio;this.lastAudioStatus=null;
@@ -220,7 +228,10 @@ export class LiveAssistant {
       const centered=result.status==='aligned';
       const noun=this.mode==='ball'?'Ball':'Goal midpoint';
       this.status(centered?`${this.mode==='ball'?'BALL':'GOAL'} CENTERED`:'TRACKING',centered?`${noun} centered in the camera image. Body alignment is not confirmed.`:`${noun} detected ${target.direction} in the camera image.`);
-      this.audio?.setTarget({pan:target.pan,direction:target.direction},this.mode==='ball'?'ball':'goal');
+      const audioTarget={pan:target.pan,direction:target.direction};
+      if(this.mode==='ball')audioTarget.sizeCue=ballSizeCue(target.raw_bbox||target.bbox,
+        result.frame_width||frame.width,result.frame_height||frame.height);
+      this.audio?.setTarget(audioTarget,this.mode==='ball'?'ball':'goal');
       if(centered&&this.lastAudioStatus!=='aligned'&&(this.mode==='ball'||this.mode==='aim'))this.audio?.confirm(`${noun} centered in the camera image`);
       this.lastAudioStatus=result.status;
       this.watchStale(age);

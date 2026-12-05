@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {LiveAssistant} from '../app/static/js/live.js';
+import {LiveAssistant,ballSizeCue} from '../app/static/js/live.js';
 import {RateMeter} from '../app/static/js/metrics.js';
 
 const context={clearRect(){},strokeRect(){},fillText(){},setLineDash(){}};
@@ -16,6 +16,12 @@ test('rate meter uses monotonic sample intervals',()=>{
   meter.mark(1000);meter.mark(1125);meter.mark(1250);
   assert.equal(meter.rate(),8);
   meter.reset();assert.equal(meter.rate(),null);
+});
+
+test('apparent ball size uses image dimensions and rejects invalid boxes',()=>{
+  assert.equal(ballSizeCue([0,0,20,20],400,400),Math.max(0,(.05-.035)/.185));
+  assert.ok(ballSizeCue([0,0,100,100],400,400)>ballSizeCue([0,0,20,20],400,400));
+  assert.equal(ballSizeCue([0,0,0,0],400,400),null);
 });
 
 test('portrait preview maps a raw frame box through letterbox offsets and DPR',()=>{
@@ -149,7 +155,11 @@ test('live audio follows fresh detections, confirms stable centering once, and s
   const frame={width:640,height:360};
   const target={bbox:[10,10,40,40],confidence:.8,direction:'left',pan:-.9,fresh:true};
   live.render({status:'tracking',target,track:null,target_lost_event:false,detection_age_ms:0},frame);
-  assert.deepEqual(calls.at(-1),['target',{pan:-.9,direction:'left'},'ball']);
+  assert.equal(calls.at(-1)[0],'target');
+  assert.equal(calls.at(-1)[1].pan,-.9);
+  assert.equal(calls.at(-1)[1].direction,'left');
+  assert.ok(calls.at(-1)[1].sizeCue>0);
+  assert.equal(calls.at(-1)[2],'ball');
   const centered={...target,direction:'center',pan:0};
   live.render({status:'aligned',target:centered,track:null,target_lost_event:false,detection_age_ms:0},frame);
   live.render({status:'aligned',target:centered,track:null,target_lost_event:false,detection_age_ms:0},frame);

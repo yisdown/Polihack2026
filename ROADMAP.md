@@ -36,6 +36,7 @@
 - [x] A stable camera-centered ball triggers one confirmation on entry; genuine target loss triggers a loss cue.
 - [x] Stop assistance, camera loss, tab changes, and stale detection silence directional audio.
 - [x] Automated JavaScript and Python tests pass.
+- [x] Ball guidance uses a softer two-note cue whose pulse rate and pitch change with fresh apparent ball size while retaining stereo direction. This is a relative image cue, not distance in metres; lost or stale positions remain silent.
 - [ ] Verify left, center, right, loss, mute, speech-only mode, and Stop assistance with stereo headphones and a physical ball under coach supervision.
 
 ## Milestone 5 acceptance
