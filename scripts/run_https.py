@@ -19,11 +19,13 @@ def build_options(cert: Path, key: Path, port: int = 8443, lan: bool = False) ->
             "port": port, "ssl_certfile": str(cert), "ssl_keyfile": str(key)}
 
 
-def football_profile_settings(model: Path) -> dict[str, str]:
+def football_profile_settings(model: Path, capture_limit: int = 960) -> dict[str, str]:
     if not model.is_file():
         raise ValueError(f"Football profile needs {model}; download YOLO11 Small weights first")
+    if capture_limit not in {720, 960}:
+        raise ValueError("Football capture limit must be 720 or 960 pixels")
     return {"BLINDKICK_DETECTOR": "yolo", "BLINDKICK_MODEL_PATH": str(model), "BLINDKICK_MODEL_SIZE": "960",
-            "BLINDKICK_CAPTURE_WIDTH": "960", "BLINDKICK_CAPTURE_HEIGHT": "960"}
+            "BLINDKICK_CAPTURE_WIDTH": str(capture_limit), "BLINDKICK_CAPTURE_HEIGHT": str(capture_limit)}
 
 
 def main():
@@ -34,7 +36,11 @@ def main():
     parser.add_argument("--lan", action="store_true", help="bind to LAN interfaces for a trusted private network")
     parser.add_argument("--football-profile", action="store_true",
                         help="use measured YOLO11 Small / 960-pixel football settings")
+    parser.add_argument("--capture-limit", type=int, choices=[720, 960], default=960,
+                        help="football profile JPEG dimension limit; 720 permits a lower-bandwidth trial")
     args = parser.parse_args()
+    if args.capture_limit != 960 and not args.football_profile:
+        parser.error("--capture-limit requires --football-profile")
     try:
         options = build_options(args.cert, args.key, args.port, args.lan)
     except ValueError as error:
@@ -44,10 +50,10 @@ def main():
     if args.football_profile:
         model = Path(__file__).resolve().parents[1] / "yolo11s.pt"
         try:
-            os.environ.update(football_profile_settings(model))
+            os.environ.update(football_profile_settings(model, args.capture_limit))
         except ValueError as error:
             parser.error(str(error))
-        print("Football profile: YOLO11 Small, 960 input, up to 960-pixel capture height.", flush=True)
+        print(f"Football profile: YOLO11 Small, 960 input, {args.capture_limit}-pixel capture limit.", flush=True)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     uvicorn.run(**options)
 

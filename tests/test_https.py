@@ -32,3 +32,8 @@ def test_football_profile_uses_local_small_model_and_portrait_capture(tmp_path):
     assert settings["BLINDKICK_MODEL_PATH"] == str(model)
     assert settings["BLINDKICK_MODEL_SIZE"] == "960"
     assert settings["BLINDKICK_CAPTURE_HEIGHT"] == "960"
+    compact = football_profile_settings(model, 720)
+    assert compact["BLINDKICK_CAPTURE_WIDTH"] == "720"
+    assert compact["BLINDKICK_CAPTURE_HEIGHT"] == "720"
+    with pytest.raises(ValueError):
+        football_profile_settings(model, 640)
