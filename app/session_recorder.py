@@ -18,7 +18,8 @@ class SessionRecorder:
     def submit(self, session_id, result):
         # Only the fields used by SessionStore are retained; no camera image enters the queue.
         metadata = {key: result.get(key) for key in
-                    ("mode", "status", "frame_id", "target", "ball_target", "processing_ms", "target_lost_event")}
+                    ("mode", "status", "frame_id", "target", "ball_target", "processing_ms", "target_lost_event",
+                     "received_at_ms", "candidate_count", "max_candidate_confidence", "candidate_rejection_reason")}
         try:
             self.queue.put_nowait((session_id, metadata))
             return True

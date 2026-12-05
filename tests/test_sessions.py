@@ -97,6 +97,52 @@ def test_empty_and_aim_sessions_report_unavailable_values(tmp_path):
     assert summary["shot_accuracy"] is None
 
 
+def test_new_session_diagnostics_use_receive_time_and_candidate_reasons(tmp_path):
+    store = SessionStore(tmp_path / "diagnostics.sqlite3")
+    session_id = store.create()["id"]
+    samples = [
+        {**frame(1, "ball", "tracking", target={"confidence": .8}),
+         "received_at_ms": 1000, "candidate_count": 1,
+         "max_candidate_confidence": .8},
+        {**frame(2, "ball", "tracking"), "received_at_ms": 1250,
+         "candidate_count": 1, "max_candidate_confidence": .6,
+         "candidate_rejection_reason": "association_mismatch"},
+        {**frame(3, "ball", "target_lost"), "received_at_ms": 2250,
+         "candidate_count": 0, "max_candidate_confidence": 0,
+         "candidate_rejection_reason": "no_candidate_above_model_floor"},
+    ]
+    for sample in samples:
+        store.record_frame(session_id, sample)
+    summary = store.get(session_id)
+    assert summary["ball_candidate_frame_share"] == .6667
+    assert summary["ball_no_candidate_frames"] == 1
+    assert summary["ball_candidate_rejections"] == {"association_mismatch": 1,
+                                                     "no_candidate_above_model_floor": 1}
+    assert summary["median_server_receive_gap_ms"] == 625
+    assert summary["p95_server_receive_gap_ms"] == 1000
+
+
+def test_old_session_database_is_migrated_without_losing_events(tmp_path):
+    path = tmp_path / "old.sqlite3"
+    with sqlite3.connect(path) as connection:
+        connection.executescript("""
+            CREATE TABLE sessions (id TEXT PRIMARY KEY, started_at_ms INTEGER NOT NULL,
+                                   ended_at_ms INTEGER, last_mode TEXT);
+            CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL,
+                                 at_ms INTEGER NOT NULL, kind TEXT NOT NULL, mode TEXT, status TEXT,
+                                 frame_id INTEGER, target_present INTEGER, ball_present INTEGER,
+                                 confidence REAL, processing_ms REAL, lost_event INTEGER, outcome TEXT);
+            INSERT INTO sessions(id, started_at_ms) VALUES('legacy', 1000);
+            INSERT INTO events(session_id, at_ms, kind, mode, status, frame_id, target_present,
+                               processing_ms, lost_event)
+            VALUES('legacy', 1100, 'frame', 'ball', 'searching', 1, 0, 10, 0);
+        """)
+    summary = SessionStore(path).get("legacy")
+    assert summary["processed_frames"] == 1
+    assert summary["ball_candidate_frame_share"] is None
+    assert summary["median_server_receive_gap_ms"] is None
+
+
 def test_session_api_and_websocket_write_metadata(tmp_path):
     class FakeDetector:
         def candidates(self, image):

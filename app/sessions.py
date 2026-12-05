@@ -1,6 +1,7 @@
 """Local SQLite sessions containing detection metadata, never camera images."""
 
 from contextlib import contextmanager
+from collections import Counter
 from math import ceil
 from pathlib import Path
 from statistics import mean, median
@@ -63,6 +64,14 @@ class SessionStore:
                     CREATE INDEX IF NOT EXISTS events_session_idx
                     ON events(session_id, id);
                 """)
+                # Existing local sessions keep their data; new diagnostics columns
+                # are added in place and remain null for earlier recordings.
+                columns = {row[1] for row in connection.execute("PRAGMA table_info(events)")}
+                for name, kind in (("received_at_ms", "INTEGER"), ("candidate_count", "INTEGER"),
+                                   ("max_candidate_confidence", "REAL"),
+                                   ("candidate_rejection_reason", "TEXT")):
+                    if name not in columns:
+                        connection.execute(f"ALTER TABLE events ADD COLUMN {name} {kind}")
                 connection.commit()
             finally:
                 connection.close()
@@ -119,12 +128,15 @@ class SessionStore:
             connection.execute("""
                 INSERT INTO events(session_id, at_ms, kind, mode, status, frame_id,
                                    target_present, ball_present, confidence,
-                                   processing_ms, lost_event)
-                VALUES(?, ?, 'frame', ?, ?, ?, ?, ?, ?, ?, ?)
+                                   processing_ms, lost_event, received_at_ms,
+                                   candidate_count, max_candidate_confidence, candidate_rejection_reason)
+                VALUES(?, ?, 'frame', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (session_id, now, mode, result["status"], result["frame_id"],
                   int(target is not None), int(ball is not None) if mode == "aim" else None,
                   confidence, result["processing_ms"],
-                  int(bool(result.get("target_lost_event")))))
+                  int(bool(result.get("target_lost_event"))), result.get("received_at_ms"),
+                  result.get("candidate_count"), result.get("max_candidate_confidence"),
+                  result.get("candidate_rejection_reason")))
 
     def record_attempt(self, session_id, outcome):
         if outcome not in {"success", "miss"}:
@@ -168,6 +180,12 @@ class SessionStore:
         confidences = [event["confidence"] for event in frames if event["confidence"] is not None]
         target_frames = sum(event["target_present"] for event in frames)
         aim_frames = [event for event in frames if event["mode"] == "aim"]
+        measured_ball_frames = [event for event in frames if event["mode"] in {"ball", "aim"}
+                                and event["candidate_count"] is not None]
+        received = [event["received_at_ms"] for event in frames if event["received_at_ms"] is not None]
+        receive_gaps = sorted(later - earlier for earlier, later in zip(received, received[1:]))
+        rejections = Counter(event["candidate_rejection_reason"] for event in measured_ball_frames
+                             if event["candidate_rejection_reason"])
         acquisitions, alignments = [], []
         epoch_start = session["started_at_ms"]
         first_mode = True
@@ -198,6 +216,13 @@ class SessionStore:
             "modes": modes, "mode_changes": max(0, len(modes) - 1),
             "processed_frames": len(frames), "tracked_frames": target_frames,
             "tracking_availability": round(target_frames / len(frames), 4) if frames else None,
+            "ball_candidate_frame_share": (round(sum(event["candidate_count"] > 0 for event in measured_ball_frames)
+                                                 / len(measured_ball_frames), 4) if measured_ball_frames else None),
+            "ball_no_candidate_frames": (sum(event["candidate_count"] == 0 for event in measured_ball_frames)
+                                         if measured_ball_frames else None),
+            "ball_candidate_rejections": dict(rejections),
+            "median_server_receive_gap_ms": round(median(receive_gaps), 1) if receive_gaps else None,
+            "p95_server_receive_gap_ms": receive_gaps[ceil(.95 * len(receive_gaps)) - 1] if receive_gaps else None,
             "aim_ball_availability": (round(sum(event["ball_present"] for event in aim_frames) / len(aim_frames), 4)
                                       if aim_frames else None),
             "average_acquisition_ms": round(mean(acquisitions), 1) if acquisitions else None,

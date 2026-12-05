@@ -93,3 +93,5 @@
 - [x] Reuse camera canvas dimensions, use asynchronous JPEG encoding where supported, and record draw, encode, scheduling, watchdog, and storage timing. Preserve last candidate confidence when guidance stops and provide a metadata-only log analyzer.
 - [ ] Obtain the 27-second iPhone recording as an actual local video file and the 60-second exported diagnostics JSON. Classify live interruptions by model misses, capture/encoding gaps, network response gaps, scheduler drift, and watchdog triggers.
 - [ ] Assess CSRT or optical-flow tracking on labeled ball, obstruction, removal, and no-ball clips before allowing image-based tracking to drive guidance. Do not equate retained coordinates with current observations.
+- [x] Record server frame-receive time and candidate rejection metadata in new sessions. Previous asynchronous SQLite event times cannot identify camera or network gaps; the new fields separate receive gaps from storage delays without saving images.
+- [ ] Use a new iPhone session to determine whether the 40%+ visible candidates are rejected by association or suppressed by frame age/watchdog before changing the tracker or capture protocol.

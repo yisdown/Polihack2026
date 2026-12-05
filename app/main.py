@@ -6,7 +6,7 @@ import os
 import sqlite3
 from contextlib import asynccontextmanager
 from pathlib import Path
-from time import monotonic
+from time import monotonic, time
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
@@ -180,6 +180,7 @@ async def vision(websocket: WebSocket):
             if message["type"] == "websocket.disconnect":
                 break
             received_at = monotonic()
+            received_epoch_ms = int(time() * 1000)
             frame_id = None
             try:
                 if message.get("text") is None:
@@ -221,6 +222,7 @@ async def vision(websocket: WebSocket):
                 limiter.admit(now_ms)
                 last_frame_id = frame.frame_id
                 result = await asyncio.to_thread(processor.process, frame)
+                result["received_at_ms"] = received_epoch_ms
                 if bound_session_id is not None:
                     if app.state.recorder.submit(bound_session_id, result):
                         session_recorded = True
