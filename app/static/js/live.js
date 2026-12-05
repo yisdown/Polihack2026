@@ -63,8 +63,9 @@ export class LiveAssistant {
       this.quality=config.jpeg_quality;this.captureWidth=config.capture_width;
       this.leftMarkerId=config.goal_left_marker_id;this.rightMarkerId=config.goal_right_marker_id;
       await socket.connect();
-      await camera.start({width:this.captureWidth});
+      const actualFacing=await camera.start({width:this.captureWidth,facing:$('#live-camera-facing').value||'environment'});
       if(this.runId!==run){camera.stop();socket.close();return;}
+      $('#live-camera-info').textContent=actualFacing==='environment'?'Rear camera selected.':actualFacing==='user'?'Front camera selected.':'Camera selected; facing direction could not be confirmed by this browser.';
       try{
         const sessionResponse=await fetch('/api/sessions',{method:'POST'});
         if(!sessionResponse.ok)throw new Error('Session API unavailable');

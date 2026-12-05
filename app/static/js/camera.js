@@ -10,10 +10,12 @@ export class CameraCapture {
     this.cancelled=false;
     this.canvas=document.createElement('canvas'); this.ctx=this.canvas.getContext('2d');
   }
-  async start({width=640}={}) {
+  async start({width=640,facing='environment'}={}) {
+    if(globalThis.isSecureContext===false)throw new Error('Camera requires HTTPS on a phone. Open the trusted HTTPS address.');
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera access is not supported in this browser.');
+    if(!['environment','user'].includes(facing))throw new Error('Choose the rear or front camera.');
     try {
-      this.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:width},height:{ideal:Math.min(720,Math.round(width*9/16))}},audio:false});
+      this.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:width},height:{ideal:Math.min(720,Math.round(width*9/16))}},audio:false});
     } catch (error) {
       if (error.name==='NotAllowedError') throw new Error('Camera permission was denied. Allow camera access and retry.');
       throw new Error(`Camera unavailable: ${error.message}`);
@@ -24,6 +26,7 @@ export class CameraCapture {
     await this.video.play();
     if(this.cancelled)throw new Error('Camera start was cancelled.');
     this.video.parentElement.style.aspectRatio=`${this.video.videoWidth} / ${this.video.videoHeight}`;
+    return this.stream.getVideoTracks()[0]?.getSettings?.().facingMode||null;
   }
   capture({width=640,height=720,quality=.82}={}) {
     if (!this.stream?.active || !this.video.videoWidth) throw new Error('Camera stream is unavailable.');

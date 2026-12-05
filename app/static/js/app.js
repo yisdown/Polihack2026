@@ -77,6 +77,9 @@ $('#live-mode').addEventListener('change',()=>{
   if(live.running)live.stop('Mode changed. Start assistance again.');
   live.checkModel();
 });
+$('#live-camera-facing').addEventListener('change',()=>{
+  if(live.running)live.stop('Camera choice changed. Start assistance again.');
+});
 $('#coach-present').addEventListener('change',event=>{
   training.setCoachPresent(event.target.checked);
   if(!training.coachPresent){

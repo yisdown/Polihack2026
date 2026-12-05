@@ -1,10 +1,12 @@
 import base64
 import time
 from unittest.mock import patch
+import pytest
 
 import cv2
 import numpy as np
 from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
 
 from app.main import app
 from app.vision.ball_detector import BallCandidate, BallDetector, choose_candidate
@@ -89,3 +91,23 @@ def test_websocket_rejects_bad_frame_and_accepts_good_one():
                 socket.send_json(jpeg_payload(frame_id=2))
                 result = socket.receive_json()
                 assert result["target"]["type"] == "ball"
+
+
+def test_websocket_rejects_cross_origin_browser_connection():
+    with patch("app.main.load_detector", return_value=object()):
+        with TestClient(app) as client:
+            with pytest.raises(WebSocketDisconnect):
+                with client.websocket_connect("/ws/vision", headers={"origin": "https://unrelated.example"}):
+                    pass
+
+
+@pytest.mark.parametrize("url,origin", [
+    ("ws://testserver/ws/vision", "http://testserver"),
+    ("wss://testserver/ws/vision", "https://testserver"),
+])
+def test_websocket_accepts_same_origin_browser_connection(url, origin):
+    with patch("app.main.load_detector", return_value=object()):
+        with TestClient(app) as client:
+            with client.websocket_connect(url, headers={"origin": origin}) as socket:
+                socket.send_text("not-json")
+                assert "error" in socket.receive_json()

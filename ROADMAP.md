@@ -7,7 +7,7 @@
 - [ ] Milestone 5: ArUco marker generation, goal detection, and aim assistance implemented; printed marker and physical goal checks pending.
 - [ ] Milestone 6: supervised training state machine and accessible coach controls implemented; manual coach usability check pending.
 - [ ] Milestone 7: SQLite live sessions and measured analytics implemented; manual browser acceptance check pending.
-- [ ] Milestone 8: trusted local HTTPS and iPhone Safari verification.
+- [ ] Milestone 8: local HTTPS launcher, iPhone camera controls, and WSS implemented; physical iPhone Safari verification and certificate setup pending.
 - [ ] Milestone 9: integration, performance, accessibility, and device testing.
 - [ ] Milestone 10: hackathon demonstration and technical presentation.
 
@@ -65,3 +65,12 @@
 - [x] Missing measurements display as unavailable, and simulation is excluded from live analytics.
 - [x] Automated session, API, WebSocket, and frontend tests pass.
 - [ ] Verify a real camera session appears in Analytics after Stop assistance and remains after server restart.
+
+## Milestone 8 acceptance
+
+- [x] HTTPS launcher defaults to localhost and requires an explicit `--lan` flag for private-network access.
+- [x] The app prefers the rear camera, allows a front-camera choice, reports the actual facing mode when available, and explains insecure-context failures.
+- [x] HTTPS pages use WSS for live vision; cross-origin browser WebSocket connections are rejected.
+- [x] Document mkcert setup, iPhone certificate trust, same-Wi-Fi access, and private-network limits.
+- [x] Automated Python and JavaScript tests pass.
+- [ ] Install and trust the local certificate on an iPhone, then verify Safari camera permission, rear/front selection, detection boxes, WSS, audio cues, and Stop assistance with a coach or guide.

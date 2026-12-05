@@ -1,6 +1,6 @@
 # BlindKick AI
 
-An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance through a laptop webcam, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, and real-ball detection still need manual verification. The existing coach flow is optional for manually recording shot outcomes. Mobile HTTPS is roadmap work.
+An experimental, **supervised** football training assistant for blind and visually impaired athletes. The project has a camera-free simulator with stereo cues, local YOLO11 Nano sports-ball detection, two-marker ArUco goal guidance, and local SQLite analytics for live sessions. An optional local Roboflow soccerball detector is available for comparison. The user reported that the printed markers are detected and tracked; physical goalpost placement, headphone routing, real-ball detection, and iPhone Safari still need manual verification. The existing coach flow is optional for manually recording shot outcomes.
 
 The simulator needs no camera, AI model, GPU, subscription, or external service. Audio uses the operating system's selected output; the browser cannot pair or control AirPods directly.
 
@@ -25,6 +25,37 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 If `.venv` was created with another Python version, run `python3.11 -m venv --clear .venv` before activation. Use `python -m pip` after activation; a standalone `pip` command is not required. On Windows PowerShell, replace the activation command with `.venv\Scripts\Activate.ps1`.
 
 Open `http://127.0.0.1:8000`. Keep the server bound to localhost. FastAPI serves the frontend from the same origin. The first live-vision startup downloads `yolo11n.pt` (about 5 MB) from the Ultralytics assets release. Later runs use the local file. If the download or model load fails, `/api/health` reports `model: unavailable` while Simulation remains usable. The model file is excluded from Git.
+
+## Try on an iPhone over local HTTPS
+
+An iPhone cannot use the Mac's `http://127.0.0.1` address. Its camera needs a [secure browser context](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Secure_Contexts), so use a trusted HTTPS certificate for the Mac's private Wi-Fi address. The Mac and iPhone must be on the same trusted private network. Do not forward the server port through a router or expose this unauthenticated app to the public internet.
+
+1. On the Mac, install [mkcert](https://github.com/FiloSottile/mkcert#installation) and its local certificate authority. Find the Mac's Wi-Fi IP address (replace `en0` if your Wi-Fi interface uses another name), and create a server certificate for that exact address:
+
+   ```zsh
+   brew install mkcert
+   mkcert -install
+   BLINDKICK_MAC_IP="$(ipconfig getifaddr en0)"
+   echo "$BLINDKICK_MAC_IP"
+   mkdir -p certs
+   mkcert -cert-file certs/blindkick.pem -key-file certs/blindkick-key.pem "$BLINDKICK_MAC_IP" localhost 127.0.0.1
+   ```
+
+   Run these commands from `blindkick-ai`. If the IP address is blank, find the active Wi-Fi interface in macOS Network settings before generating the certificate. If the IP changes later, generate a new certificate containing the new IP. The `certs/` folder and server key are excluded from Git.
+
+2. Run the server from the activated Python virtual environment:
+
+   ```zsh
+   python scripts/run_https.py --cert certs/blindkick.pem --key certs/blindkick-key.pem --lan
+   ```
+
+   `--lan` explicitly opens port 8443 on the Mac's network interfaces. Without it, the HTTPS launcher listens only on `127.0.0.1`. If macOS asks about incoming connections, allow them only on your trusted private network.
+
+3. On the Mac, run `mkcert -CAROOT`. AirDrop **only** the `rootCA.pem` file from that directory to the iPhone. Install the profile on the iPhone, then enable full trust in **Settings → General → About → Certificate Trust Settings**. Never share `rootCA-key.pem` or `certs/blindkick-key.pem`. [mkcert's iOS instructions](https://github.com/FiloSottile/mkcert#mobile-devices) and [Apple's certificate trust steps](https://developer.apple.com/library/archive/qa/qa1948/_index.html) describe this device setup.
+
+4. In iPhone Safari, open `https://<BLINDKICK_MAC_IP>:8443`, replacing the placeholder with the IP printed above. Check `/api/health` first; the model should be ready for ball or Aim assist. Open **Live assistant**, select **Rear camera preferred**, and tap **Start camera and audio**. Allow camera access. The status shows the camera direction when Safari reports it. Try the front-camera option if needed. Stop assistance before changing cameras.
+
+The page uses WSS for live frames on HTTPS. Camera frames go to the Mac for in-memory detection; sound plays on the iPhone through its selected audio output. Test the camera, frame boxes, stop behavior, and stereo cues with a coach or guide before using this for training. The iPhone flow has automated coverage but has not yet been verified on a physical iPhone.
 
 ## Optional Roboflow soccerball detector
 
@@ -135,7 +166,7 @@ A local 20-frame WebSocket run with blank JPEGs and server-directed pacing measu
 
 ## Privacy and limitations
 
-Simulation captures no images. Live vision sends JPEG frames only to the same-origin local server for in-memory processing; frames are not stored or uploaded to an external AI service. Roboflow mode downloads model files when needed, but performs frame inference locally. Future mobile camera use will require a trusted HTTPS certificate and WSS; do not expose the unauthenticated camera processing endpoint to the public internet. No obstacle detection or metric distance estimate is provided.
+Simulation captures no images. Live vision sends JPEG frames only to the same-origin local server for in-memory processing; frames are not stored or uploaded to an external AI service. Roboflow mode downloads model files when needed, but performs frame inference locally. The LAN HTTPS option still has no user authentication, so use it only on a trusted private network and never expose it to the public internet. No obstacle detection or metric distance estimate is provided.
 
 Ultralytics YOLO and its model weights have licensing terms that must be checked before commercial distribution. FastAPI and Uvicorn license information is available from their package metadata. The YOLO weights are downloaded locally at first launch and are not committed.
 

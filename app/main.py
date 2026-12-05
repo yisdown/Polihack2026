@@ -151,6 +151,13 @@ def goal_marker(side: str):
 
 @app.websocket("/ws/vision")
 async def vision(websocket: WebSocket):
+    origin = websocket.headers.get("origin")
+    if origin:
+        scheme = "https" if websocket.scope.get("scheme") == "wss" else "http"
+        expected = f"{scheme}://{websocket.headers.get('host')}"
+        if origin != expected:
+            await websocket.close(code=1008)
+            return
     await websocket.accept()
     detector = app.state.detector
     processor = VisionProcessor(detector)

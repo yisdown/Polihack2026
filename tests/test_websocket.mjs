@@ -49,3 +49,13 @@ test('session ID is included only when local recording is active',async()=>{
   assert.equal('session_id' in client.socket.sent,false);
   client.socket.reply({frame_id:2,target:null});await second;client.close();
 });
+
+test('secure pages use WSS for vision',async()=>{
+  const previous=globalThis.location;
+  globalThis.location={protocol:'https:',host:'192.168.1.10:8443'};
+  try{
+    const client=new VisionSocket();await client.connect();
+    assert.equal(client.socket.url,'wss://192.168.1.10:8443/ws/vision');
+    client.close();
+  }finally{globalThis.location=previous;}
+});
