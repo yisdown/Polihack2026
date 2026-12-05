@@ -65,8 +65,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     args = parser.parse_args()
-    data = json.loads(args.log.read_text(encoding="utf-8"))
-    if not isinstance(data.get("entries"), list):
+    path = args.log.expanduser()
+    if not path.is_file():
+        parser.error(f"Diagnostic log not found: {path}. Download it on the iPhone, transfer it to this Mac, then pass its actual path.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        parser.error(f"Could not read diagnostic JSON: {error}")
+    if not isinstance(data, dict) or not isinstance(data.get("entries"), list):
         parser.error("Expected exported BlindKick diagnostics with an entries array")
     print(json.dumps(summarize(data["entries"]), indent=2))
 
