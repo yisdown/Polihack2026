@@ -21,7 +21,7 @@ test('ball cue is panned, warmer than goal, and speeds up as its image grows',()
   assert.equal(played[0].pan,1);
   played.length=0;
   audio.setTarget({pan:1,direction:'right'},'goal'); audio.pulse();
-  assert.deepEqual(played[0],{frequency:650,pan:1});
+  assert.deepEqual(played[0],{frequency:1050,pan:1});
   audio.stop();
 });
 
@@ -65,5 +65,69 @@ test('rapid repeated target losses produce one warning cue',()=>{
   audio.context={state:'running'};audio.tone=frequency=>played.push(frequency);
   audio.lost();audio.lost();
   assert.deepEqual(played,[300]);
+  audio.stop();
+});
+
+test('aim alternates distinct panned ball and goal cues without overlapping',async()=>{
+  const audio=new AudioEngine(),played=[];
+  audio.context={state:'running'};
+  audio.tone=(pitch,pan)=>played.push([pitch,pan]);
+  audio.active=true;
+  audio.setAimTargets({pan:-.8,direction:'left',sizeCue:0},{pan:.7,direction:'right'});
+  const farInterval=audio.effectiveIntervalMs();
+  assert.deepEqual(played,[[440,-.8]]);
+  audio.pulse(); // A second cue during the first one must be withheld.
+  assert.equal(played.length,1);
+  await new Promise(resolve=>setTimeout(resolve,85));
+  assert.deepEqual(played,[[440,-.8],[550,-.8]]);
+  audio.setAimTargets({pan:-.8,direction:'left',sizeCue:1},{pan:.7,direction:'right'});
+  assert.ok(audio.effectiveIntervalMs()<farInterval);
+  assert.ok(audio.effectiveIntervalMs()>=300);
+  audio.cueEndsAt=0;audio.pulse();
+  await new Promise(resolve=>setTimeout(resolve,195));
+  assert.deepEqual(played.slice(2),[[1050,.7],[900,.7],[760,.7]]);
+  audio.stop();
+});
+
+test('aim keeps the remaining target when the other disappears',()=>{
+  const audio=new AudioEngine(),played=[];
+  audio.context={state:'running'};audio.tone=(pitch,pan)=>played.push([pitch,pan]);
+  audio.active=true;
+  audio.setAimTargets({pan:-1,direction:'left',sizeCue:0},{pan:1,direction:'right'});
+  audio.setAimTargets(null,{pan:1,direction:'right'});
+  audio.pulse();
+  assert.deepEqual(played.at(-1),[1050,1]);
+  audio.setAimTargets({pan:-1,direction:'left',sizeCue:0},null);
+  audio.pulse();
+  assert.deepEqual(played.at(-1),[440,-1]);
+  audio.setAimTargets(null,null);
+  const count=played.length;audio.pulse();assert.equal(played.length,count);
+  audio.stop();
+});
+
+test('sound test buttons use the ball and descending goal signatures',async()=>{
+  const audio=new AudioEngine(),played=[];
+  audio.start=async()=>true;audio.context={state:'running'};
+  audio.tone=(pitch,pan)=>played.push([pitch,pan]);
+  await audio.testCue('ball');
+  await new Promise(resolve=>setTimeout(resolve,85));
+  assert.deepEqual(played,[[440,0],[550,0]]);
+  played.length=0;
+  await audio.testCue('goal');
+  await new Promise(resolve=>setTimeout(resolve,195));
+  assert.deepEqual(played,[[1050,0],[900,0],[760,0]]);
+  audio.stop();
+});
+
+test('goal centered chime interrupts the cadence and resumes later',async()=>{
+  const audio=new AudioEngine(),played=[];
+  audio.context={state:'running'};audio.tone=pitch=>played.push(pitch);
+  audio.active=true;
+  audio.setAimTargets(null,{pan:0,direction:'center'});
+  played.length=0;
+  audio.confirmGoal();
+  await new Promise(resolve=>setTimeout(resolve,190));
+  assert.deepEqual(played,[1180,1480]);
+  assert.ok(audio.pauseUntil>performance.now());
   audio.stop();
 });

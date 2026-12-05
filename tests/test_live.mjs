@@ -192,17 +192,20 @@ test('live audio rejects old or nonfresh targets and expires without new frames'
 
 test('goal audio requires both fresh markers and aim confirmation needs aligned status',()=>{
   const calls=[];
-  const audio={setTarget:(...args)=>calls.push(['target',...args]),confirm:message=>calls.push(['confirm',message]),lost:()=>calls.push(['lost']),stop(){}};
+  const audio={setTarget:(...args)=>calls.push(['target',...args]),
+    setAimTargets:(ball,goal)=>calls.push(['aim',ball,goal]),
+    confirmGoal:()=>calls.push(['goal-confirm']),lost:()=>calls.push(['lost']),stop(){}};
   const live=new LiveAssistant(audio);live.mode='aim';live.running=true;live.staleMs=500;
   const frame={width:640,height:360};
   const left={id:0,bbox:[80,130,159,209]};
   const right={id:1,bbox:[480,130,559,209]};
   const target={type:'goal',fresh:true,center:[320,170],direction:'center',pan:0};
   live.render({mode:'aim',status:'tracking',markers:[left,right],target,track:null,target_lost_event:false,detection_age_ms:0},frame);
-  assert.deepEqual(calls.at(-1),['target',{pan:0,direction:'center'},'goal']);
-  assert.equal(calls.filter(call=>call[0]==='confirm').length,0);
+  assert.deepEqual(calls.at(-1),['aim',null,{pan:0,direction:'center'}]);
+  assert.equal(calls.filter(call=>call[0]==='goal-confirm').length,0);
   live.render({mode:'aim',status:'aligned',markers:[left,right],target,track:null,target_lost_event:false,detection_age_ms:0},frame);
-  assert.equal(calls.filter(call=>call[0]==='confirm').length,1);
+  live.render({mode:'aim',status:'aligned',markers:[left,right],target,track:null,target_lost_event:false,detection_age_ms:0},frame);
+  assert.equal(calls.filter(call=>call[0]==='goal-confirm').length,1);
   live.render({mode:'aim',status:'target_lost',markers:[left],marker_count:1,target:null,track:null,target_lost_event:true,detection_age_ms:125},frame);
   assert.equal(document.querySelector('#live-direction').textContent,'—');
   assert.deepEqual(calls.at(-1),['lost']);
@@ -219,9 +222,10 @@ test('one visible goal marker remains drawn while direction is withheld',()=>{
   assert.equal(document.querySelector('#live-direction').textContent,'—');
 });
 
-test('aim assist draws ball and goal while audio follows only the goal',()=>{
+test('aim assist draws ball and goal and sends both directions to audio',()=>{
   const calls=[];
-  const audio={setTarget:(...args)=>calls.push(args),confirm(){},lost(){},stop(){}};
+  const audio={setTarget:(...args)=>calls.push(['target',...args]),
+    setAimTargets:(ball,goal)=>calls.push(['aim',ball,goal]),confirmGoal(){},lost(){},stop(){}};
   const live=new LiveAssistant(audio);live.mode='aim';live.running=true;
   const boxes=[];live.box=(bbox,retained,label)=>boxes.push(label);
   const frame={width:640,height:360};
@@ -234,10 +238,37 @@ test('aim assist draws ball and goal while audio follows only the goal',()=>{
   assert.ok(boxes.some(label=>label.startsWith('BALL 87%')));
   assert.ok(boxes.includes('GOAL CENTER'));
   assert.equal(document.querySelector('#live-aim-ball').textContent,'Tracked 87%');
-  assert.deepEqual(calls.at(-1),[{pan:0,direction:'center'},'goal']);
+  assert.equal(calls.at(-1)[0],'aim');
+  assert.equal(calls.at(-1)[1].pan,-.7);
+  assert.equal(calls.at(-1)[2].pan,0);
   boxes.length=0;
   live.render({...result,target:null,status:'target_lost',markers:[result.markers[0]]},frame);
   assert.ok(boxes.some(label=>label.startsWith('BALL 87%')));
-  assert.equal(document.querySelector('#live-direction').textContent,'—');
+  assert.equal(document.querySelector('#live-direction').textContent,'BALL LEFT');
+  assert.equal(calls.at(-1)[0],'aim');
+  assert.equal(calls.at(-1)[1].pan,-.7);
+  assert.equal(calls.at(-1)[2],null);
+  live.render({...result,ball_target:null,ball_detection_age_ms:125},frame);
+  assert.equal(calls.at(-1)[0],'aim');
+  assert.equal(calls.at(-1)[1],null);
+  assert.equal(calls.at(-1)[2].pan,0);
+  live.stop();
+});
+
+test('aim withholds only the stale target while keeping the other fresh',()=>{
+  const calls=[];
+  const audio={setTarget(){},setAimTargets:(ball,goal)=>calls.push([ball,goal]),stop(){}};
+  const live=new LiveAssistant(audio);live.mode='aim';live.running=true;live.staleMs=500;
+  const frame={width:640,height:360};
+  const goal={type:'goal',fresh:true,center:[320,170],direction:'center',pan:0};
+  const ball={type:'ball',fresh:true,bbox:[20,20,60,60],confidence:.8,direction:'left',pan:-.8};
+  const base={status:'tracking',target:goal,ball_target:ball,markers:[],
+    target_lost_event:false,detection_age_ms:0,ball_detection_age_ms:0};
+  live.render({...base,ball_detection_age_ms:510},frame);
+  assert.equal(calls.at(-1)[0],null);
+  assert.equal(calls.at(-1)[1].pan,0);
+  live.render({...base,detection_age_ms:510},frame);
+  assert.equal(calls.at(-1)[0].pan,-.8);
+  assert.equal(calls.at(-1)[1],null);
   live.stop();
 });

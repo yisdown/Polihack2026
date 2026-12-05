@@ -130,6 +130,14 @@ $('#start-audio').addEventListener('click',async()=>{
   try {await audio.start();$('#calibration-message').textContent='Audio ready on the selected output device.';}
   catch {$('#calibration-message').textContent='Audio could not start on this device.';}
 });
+for(const mode of ['ball','goal']){
+  $(`#test-${mode}-sound`).addEventListener('click',async()=>{
+    try{
+      await audio.testCue(mode);
+      $('#calibration-message').textContent=`Played the ${mode} sound on the selected audio output.`;
+    }catch{$('#calibration-message').textContent=`Could not play the ${mode} sound. Check audio output.`;}
+  });
+}
 $('#mute-audio').addEventListener('click',event=>{
   audio.muted=!audio.muted;event.target.textContent=audio.muted?'Unmute':'Mute';
   if(audio.muted && 'speechSynthesis' in window) window.speechSynthesis.cancel();

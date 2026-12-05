@@ -231,8 +231,11 @@ export class LiveAssistant {
       const audioTarget={pan:target.pan,direction:target.direction};
       if(this.mode==='ball')audioTarget.sizeCue=ballSizeCue(target.raw_bbox||target.bbox,
         result.frame_width||frame.width,result.frame_height||frame.height);
-      this.audio?.setTarget(audioTarget,this.mode==='ball'?'ball':'goal');
-      if(centered&&this.lastAudioStatus!=='aligned'&&(this.mode==='ball'||this.mode==='aim'))this.audio?.confirm(`${noun} centered in the camera image`);
+      if(this.mode!=='aim')this.audio?.setTarget(audioTarget,this.mode==='ball'?'ball':'goal');
+      if(centered&&this.lastAudioStatus!=='aligned'){
+        if(this.mode==='ball')this.audio?.confirm(`${noun} centered in the camera image`);
+        else this.audio?.confirmGoal?.();
+      }
       this.lastAudioStatus=result.status;
       this.watchStale(age);
     } else if(this.mode==='ball'&&retained){
@@ -244,7 +247,7 @@ export class LiveAssistant {
       this.watchStale(age);
     } else {
       clearTimeout(this.staleTimer);
-      this.clearTarget();
+      this.clearTarget(this.mode!=='aim');
       this.lastAudioStatus=null;
       const detail=this.mode==='ball'?'Searching for a fresh sports ball detection.':'Both goalpost markers are required for direction. Check visibility and placement.';
       this.status(result.status==='target_lost'?'TARGET LOST':'SEARCHING',result.status==='target_lost'?'Target lost. Current direction withheld.':detail);
@@ -266,9 +269,24 @@ export class LiveAssistant {
       }else{
         $('#live-aim-ball').textContent=result.candidate_count?`Candidate ${Math.round(result.max_candidate_confidence*100)}%`:'None';
       }
+      const ballAudio=ball?{pan:ball.pan,direction:ball.direction,
+        sizeCue:ballSizeCue(ball.raw_bbox||ball.bbox,result.frame_width||frame.width,
+          result.frame_height||frame.height)}:null;
+      const goalAudio=target?{pan:target.pan,direction:target.direction}:null;
+      this.audio?.setAimTargets?.(ballAudio,goalAudio);
+      if(ball&&!target){
+        this.lastFreshAt=performance.now();this.watchdogReason=null;
+        $('#live-direction').textContent=`BALL ${ball.direction.toUpperCase()}`;
+        $('#live-confidence').textContent=`Ball ${Math.round(ball.confidence*100)}%`;
+        this.status('TRACKING BALL',`Ball detected ${ball.direction} in the camera image. Goal markers unavailable.`);
+        this.watchStale(ballAge);
+      }
     }
-    if(result.target_lost_event&&!target)this.audio?.lost();
-    $('#live-age').textContent=result.detection_age_ms==null?'—':`${Math.round(result.detection_age_ms+elapsed)} ms`;
+    if(result.target_lost_event&&!target&&!(this.mode==='aim'&&result.ball_target?.fresh===true))this.audio?.lost();
+    const displayedAge=this.mode==='aim'&&!target&&result.ball_target?.fresh===true
+      ?(result.ball_detection_age_ms??0)+elapsed
+      :result.detection_age_ms==null?null:result.detection_age_ms+elapsed;
+    $('#live-age').textContent=displayedAge==null?'—':`${Math.round(displayedAge)} ms`;
   }
   watchStale(ageMs) {
     clearTimeout(this.staleTimer);
@@ -302,10 +320,11 @@ export class LiveAssistant {
     this.context.fillStyle=ink;this.context.font='bold 16px system-ui';
     this.context.fillText(label,x1,Math.max(20,y1-8));
   }
-  clearTarget() {
+  clearTarget(silence=true) {
     this.context.clearRect(0,0,this.geometry?.containerWidth||this.overlay.width,this.geometry?.containerHeight||this.overlay.height);
     $('#live-direction').textContent='—';$('#live-confidence').textContent='—';
-    this.audio?.setTarget(null);this.lastAudioStatus=null;
+    if(silence)this.audio?.setTarget(null);
+    this.lastAudioStatus=null;
   }
   updateMetrics() {
     $('#live-capture-fps').textContent=rateText(this.captureRate);

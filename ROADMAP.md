@@ -44,7 +44,8 @@
 - [x] Generate printable A4 DICT_4X4_50 markers for configurable left and right IDs (default 0 and 1).
 - [x] Goal and aim modes require both correctly ordered markers in a fresh camera frame before providing direction.
 - [x] Aim confirmation requires a stable goal midpoint within the camera's center zone; missing or stale markers stop direction.
-- [x] Aim assist runs ball and goal detection together and displays both tracks; goal midpoint remains the audio target.
+- [x] Aim assist runs ball and goal detection together and displays both tracks; ball and goal audio alternate without overlap, and either cue continues when only its own target remains fresh.
+- [x] Goal sound uses three short descending, panned beeps; a centered goal plays one distinct confirmation chime per centered episode. Settings offers separate ball and goal sound tests.
 - [x] Automated detection, WebSocket, marker generation, and frontend audio tests pass.
 - [x] User reported that the printed markers are detected and tracked in the local setup.
 - [ ] Verify printed markers on real goalposts, left/center/right cues, one-marker loss, and headphone routing under coach supervision.
