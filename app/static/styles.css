@@ -4,6 +4,7 @@
 a{color:#d5ff78}
 button:disabled{opacity:.5;cursor:not-allowed}
 .debug-panel{margin:18px 4px 4px;border:1px solid #47644c;border-radius:12px;padding:12px;color:#cfe5d3}.debug-panel summary{cursor:pointer;font-weight:700}.debug-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;color:#a9c5af}.readout-grid{grid-template-columns:repeat(5,minmax(0,1fr))}@media(max-width:900px){.readout-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}.readout-grid strong{overflow-wrap:anywhere}
+.live-target-readouts{grid-template-columns:repeat(3,minmax(0,1fr))}.live-diagnostics{margin:20px 4px 0}.live-diagnostics h4{margin:0 0 10px;font-size:16px}.live-diagnostics table{width:100%;border-collapse:collapse;font-size:14px}.live-diagnostics th,.live-diagnostics td{padding:10px 8px;border-top:1px solid #294031}.live-diagnostics th{text-align:left;color:#a6b8aa;font-weight:600}.live-diagnostics td{text-align:right;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:780px){
   .live-view .hero{display:none}
   body{min-width:0}main{padding-inline:16px;padding-inline: max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
@@ -12,7 +13,6 @@ button:disabled{opacity:.5;cursor:not-allowed}
   #live .card{min-width:0;padding:14px}#live .card-title{padding-bottom:10px}
   #live .live-preview{max-height:58dvh}
   #live .readout-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
-  #live .readout-grid>div:nth-child(n+5){display:none}
   #live .readout-grid strong{font-size:17px}
   #live .controls-card .button-row{margin-top:14px}
   #live .controls-card .button-row button{flex:1 1 135px}
