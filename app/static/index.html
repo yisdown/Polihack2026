@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#07100c">
-  <title>BlindKick AI — supervised training assistant</title>
+  <title>BlindKick AI</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script type="module" src="/static/js/app.js"></script>
 </head>
@@ -12,12 +12,10 @@
   <a class="skip" href="#main">Skip to controls</a>
   <header class="topbar">
     <div class="brand"><span class="brand-mark" aria-hidden="true">◉</span><span>BLINDKICK <strong>AI</strong></span></div>
-    <span class="badge">EXPERIMENTAL MVP</span>
   </header>
   <main id="main">
     <section class="hero">
-      <div><p class="eyebrow">ASSISTIVE FOOTBALL TRAINING</p><h1>Hear the direction.<br><em>Own the moment.</em></h1><p class="intro">Explore stereo guidance in the simulator, or use the laptop camera for supervised ball and goal guidance.</p></div>
-      <div class="notice" role="note"><strong>Supervised use only</strong><p>This is an experimental training assistant. It does not detect obstacles, guide movement, or confirm body alignment. Train with a human guide or coach.</p></div>
+      <div><p class="eyebrow">ASSISTIVE FOOTBALL TRAINING</p><h1>Hear the direction.<br><em>Own the moment.</em></h1></div>
     </section>
     <nav class="tabs" aria-label="Application views">
       <button class="tab active" data-view="simulator" aria-current="page">Simulation</button>
@@ -68,6 +66,6 @@
       <div class="grid settings-grid"><div class="card"><h3>Audio controls</h3><p class="hint">Select your headphones in your operating system, then start audio here.</p><div class="button-row"><button id="start-audio" class="primary">Start audio</button><button id="mute-audio">Mute</button></div><div class="button-row"><button id="test-ball-sound">Test Ball Sound</button><button id="test-goal-sound">Test Goal Sound</button></div><label for="volume">Volume <output id="volume-value">20%</output></label><input id="volume" type="range" min="0" max="50" value="20"><label for="interval">Base pulse interval <output id="interval-value">400 ms</output></label><input id="interval" type="range" min="300" max="800" step="50" value="400"><p class="hint">The ball cue pulses faster and slightly higher as the detected ball appears larger. Left and right sound still show its image direction; apparent size is not a measured distance.</p><label class="check"><input id="speech-enabled" type="checkbox"> Speak meaningful state changes</label><label class="check"><input id="speech-only" type="checkbox"> Speech-only guidance</label><label class="check"><input id="debug-enabled" type="checkbox"> Show live developer debug panel</label></div><div class="card"><h3>Stereo calibration</h3><p>Use these controls to verify left and right routing at a comfortable volume.</p><div class="button-row"><button data-test-pan="-1">Test left</button><button data-test-pan="0">Test center</button><button data-test-pan="1">Test right</button></div><p id="calibration-message" role="status" aria-live="polite">Start audio before testing.</p></div></div>
     </section>
   </main>
-  <footer>BlindKick AI · Experimental supervised training assistant · Simulation data is synthetic.</footer>
+  <footer>BlindKick AI · Simulation data is synthetic.</footer>
 </body>
 </html>
