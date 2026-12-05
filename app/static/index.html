@@ -28,7 +28,7 @@
       <div class="grid">
         <div class="card field-card">
           <div class="card-title"><h3>Training field</h3><span id="status-pill" class="status-pill">PAUSED</span></div>
-          <div class="field-wrap"><canvas id="field" width="800" height="450" role="img" aria-label="Simulated field with ball and goal positions"></canvas><span class="field-label">SIMULATED VIEW — NO CAMERA</span></div>
+          <div class="field-wrap"><canvas id="field" width="800" height="450" role="img" aria-label="Simulated field with ball and goal positions"></canvas></div>
           <div class="readout-grid">
             <div><span class="label">Target</span><strong id="target-readout">None</strong></div>
             <div><span class="label">Direction</span><strong id="direction-readout">—</strong></div>
@@ -46,7 +46,6 @@
           <label class="check"><input id="visible" type="checkbox" checked> Target visible</label>
           <label class="check"><input id="tracking-loss" type="checkbox"> Simulate tracking loss</label>
           <div class="button-row"><button id="start-assistance" class="primary">Start assistance</button><button id="stop-assistance" class="danger">Stop assistance</button></div>
-          <p class="hint">Direction is based on image position only. No distance or shot outcome is estimated.</p>
         </div>
       </div>
     </section>
