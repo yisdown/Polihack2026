@@ -32,18 +32,24 @@ flowchart LR
 
 Detaliile tehnice sunt în [arhitectura explicată](docs/ARCHITECTURE_RO.md). [Prezentarea tehnică PDF](output/pdf/blindkick-full-technical-presentation.pdf) conține diagrame și rezultatele experimentelor.
 
-## Rulare locală
+## Pornire dintr-o clonă nouă
 
-Folosiți Python 3.11. Din rădăcina repository-ului:
+Este necesar **Python 3.11** și acces la internet la prima pornire pentru instalarea pachetelor și descărcarea modelului YOLO. Node.js 20+ este necesar numai pentru testele JavaScript. Pe macOS, dacă lipsește `python3.11`, instalați-l cu `brew install python@3.11`.
 
 ```bash
+git clone https://github.com/yisdown/Polihack2026.git
+cd Polihack2026
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Deschideți `http://127.0.0.1:8000`. Simularea funcționează imediat; detecția live necesită modelul YOLO. Pentru camera iPhone prin HTTPS și markerii de poartă, consultați [ghidul de rulare](docs/RUNNING.md). Fișierele modelului, certificatele și baza de date locală sunt excluse din Git.
+Deschideți `http://127.0.0.1:8000` pe același calculator. În altă filă, verificați `http://127.0.0.1:8000/api/health`: `"live_vision": true` înseamnă că modelul mingii este pregătit; `"goal_vision": true` indică suportul pentru markerii porții. Prima pornire poate descărca `yolo11n.pt`; dacă modelul nu se încarcă, câmpul `model_error` explică problema. **Simulation** poate fi folosită fără model.
+
+În **Settings**, testați separat sunetul mingii și al porții, apoi panoramarea stânga/centru/dreapta. În **Live assistant**, permiteți accesul la cameră și alegeți **Find ball**, **Find goal** sau **Aim assist**. Pentru poartă folosiți [markerul stâng](app/static/markers/goal_left_0.svg) și [markerul drept](app/static/markers/goal_right_1.svg), tipăriți la 100% pe A4. Apăsați **Stop assistance** pentru a închide camera și ghidarea. Proba fizică se face cu ghid sau antrenor.
+
+Pentru iPhone, camera Safari necesită HTTPS pe o rețea locală privată, un certificat de încredere și adresa IP **actuală** a calculatorului. Pașii compleți sunt în [ghidul de rulare](docs/RUNNING.md#try-on-an-iphone-over-local-https). Nu există un link public de demonstrație validat; fiecare instalare locală rulează aplicația completă pe propriul server. Modelele descărcate, certificatele și baza de date locală sunt excluse din Git.
 
 ## Teste și rezultate
 
