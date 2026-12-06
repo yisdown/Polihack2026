@@ -216,7 +216,7 @@ def slide_5(c):
 
 
 def slide_6(c):
-    start(c, "Ce arată măsurătorile", time="2:05-2:40", source="Sursă: README.md, comparația pe clipurile IMG_1522.MOV-IMG_1525.MOV")
+    start(c, "Ce arată măsurătorile", time="2:05-2:40", source="Sursă: docs/TESTING.md, comparația pe clipurile IMG_1522.MOV-IMG_1525.MOV")
     label(c, "Proporția imaginilor cu țintă urmărită recent: 369 de cadre", 50, 406, INK, 18)
     for y, name, value, color in [(332, "YOLO11 Nano / 640", 71.3, MUTED), (246, "YOLO11 Small / 960", 88.6, LIME)]:
         label(c, name, 50, y + 32, INK, 17)
@@ -304,7 +304,7 @@ def slide_11(c):
 
 
 def slide_12(c):
-    start(c, "Greșeli și corecții", kind="DETALII", source="Sursă: README.md, Diagnose persistent iPhone interruptions; ROADMAP.md")
+    start(c, "Greșeli și corecții", kind="DETALII", source="Sursă: docs/TESTING.md, diagnostic iPhone; ROADMAP.md")
     rows = [
         ("Alegerea modelului", "Erori de acces la Roboflow și rezultate inițiale mai slabe; am păstrat YOLO local."),
         ("Ratări ale modelului", "Un candidat peste 40% nu însemna mereu ghidare actuală; acum afișăm motivele respingerii."),
@@ -324,7 +324,7 @@ def slide_12(c):
 
 
 def slide_13(c):
-    start(c, "Nivelurile de testare și calitatea dovezilor", kind="DETALII", source="Sursă: tests/; secțiunile de măsurători din README.md; ROADMAP.md")
+    start(c, "Nivelurile de testare și calitatea dovezilor", kind="DETALII", source="Sursă: tests/; docs/TESTING.md; ROADMAP.md")
     rows = [
         ("Teste automate", "La ultima rulare completă au trecut 50 de teste Python și 49 JavaScript: API, urmărire, poartă, sunet, afișare mobilă și flux."),
         ("WebSocket sintetic", "Testul cu un JPEG gol verifică transportul și rularea modelului, nu rata de detectare a mingii."),
@@ -343,7 +343,7 @@ def slide_13(c):
 
 
 def slide_14(c):
-    start(c, "Confidențialitate, găzduire și limite", kind="DETALII", source="Sursă: app/main.py; app/config.py; secțiunile Vercel și confidențialitate din README.md")
+    start(c, "Confidențialitate, găzduire și limite", kind="DETALII", source="Sursă: app/main.py; app/config.py; docs/DEPLOYMENT.md")
     box(c, 50, 266, 410, 150, "HTTPS local", "iPhone trimite JPEG-uri către Mac prin WSS. Imaginile sunt procesate în memorie; SQLite păstrează doar metadate.")
     box(c, 500, 266, 410, 150, "Previzualizare Vercel", "Configurația există, dar găzduirea nu este verificată. Imaginile ar ajunge în cloud; SQLite în /tmp nu persistă.")
     label(c, "Înainte de lansarea publică", 50, 226)
@@ -354,7 +354,7 @@ def slide_14(c):
 
 
 def slide_15(c):
-    start(c, "Demonstrație și variantă de rezervă", kind="DETALII", source="Sursă: ghidul de testare mobilă din README.md; verificările deschise din ROADMAP.md")
+    start(c, "Demonstrație și variantă de rezervă", kind="DETALII", source="Sursă: docs/RUNNING.md; verificările deschise din ROADMAP.md")
     y = 410
     for number, line in [
         ("01", "Verificăm /api/health și alegem configurația locală YOLO11 Small / 960."),

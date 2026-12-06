@@ -82,7 +82,7 @@ La ultima rulare completă au trecut **50 de teste Python și 49 JavaScript**. A
 
 ## Cod și documentație de referință
 
-- Produs și măsurători: [README.md](../../README.md), [ROADMAP.md](../../ROADMAP.md).
+- Prezentare și stadiu: [README.md](../../README.md), [ROADMAP.md](../../ROADMAP.md). Măsurători: [docs/TESTING.md](../../docs/TESTING.md).
 - Server și WebSocket: [app/main.py](../../app/main.py), [app/config.py](../../app/config.py), [app/vision/frames.py](../../app/vision/frames.py).
 - Minge și poartă: [app/vision/ball_detector.py](../../app/vision/ball_detector.py), [app/vision/tracker.py](../../app/vision/tracker.py), [app/vision/goal_detector.py](../../app/vision/goal_detector.py), [app/vision/processor.py](../../app/vision/processor.py).
 - Navigator: [app/static/js/camera.js](../../app/static/js/camera.js), [app/static/js/websocket.js](../../app/static/js/websocket.js), [app/static/js/live.js](../../app/static/js/live.js), [app/static/js/audio.js](../../app/static/js/audio.js).

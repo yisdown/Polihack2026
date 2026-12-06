@@ -64,9 +64,10 @@ blindkick-ai/
 │           └── analytics.js    afișarea sesiunilor
 ├── scripts/                    HTTPS, markeri, diagnostic, măsurători
 ├── tests/                      teste Python și JavaScript
-├── docs/                       acest ghid
+├── docs/                       arhitectură, rulare, testare, găzduire
+├── CONTRIBUTING.md             fluxul de lucru al echipei
 ├── ROADMAP.md                  stadiul funcțiilor și verificările rămase
-└── README.md                   pornire, utilizare și rezultate
+└── README.md                   intrarea rapidă pentru jurați
 ```
 
 **Traseu rapid prin cod:** deschideți întâi [interfața](../app/static/index.html), apoi [bucla live](../app/static/js/live.js), [ruta WebSocket](../app/main.py), [procesorul](../app/vision/processor.py) și [motorul audio](../app/static/js/audio.js). Comportamentul fiecărei părți se poate verifica în [teste](../tests/).
@@ -97,7 +98,7 @@ flowchart LR
 
 Serverul încarcă **un singur model YOLO** la pornire. Pentru fiecare conexiune WebSocket creează separat un `VisionProcessor`, cu propriile stări pentru minge și poartă. Astfel, ținta urmărită pentru un utilizator nu devine ținta altuia. Un `Lock` în [detector](../app/vision/ball_detector.py) ordonează apelurile la modelul comun. Asta economisește încărcarea mai multor modele, dar limitează procesarea simultană.
 
-FastAPI servește interfața și API-ul din aceeași origine. Pe laptop, `http://127.0.0.1:8000` folosește `ws://`. Pentru iPhone folosim HTTPS local și `wss://` pe o rețea privată. [Ghidul de configurare iPhone](../README.md#try-on-an-iphone-over-local-https) descrie certificatul și adresa exactă.
+FastAPI servește interfața și API-ul din aceeași origine. Pe laptop, `http://127.0.0.1:8000` folosește `ws://`. Pentru iPhone folosim HTTPS local și `wss://` pe o rețea privată. [Ghidul de configurare iPhone](RUNNING.md#try-on-an-iphone-over-local-https) descrie certificatul și adresa exactă.
 
 ## 4. Urmărim un singur cadru, pas cu pas
 
@@ -195,7 +196,7 @@ Comparația offline a folosit **369 de imagini** din **patru clipuri cu aceeași
 | YOLO11 Nano / 640 | 69,7% | 71,3% | 12,5 | 15,8 ms | 47,8 KB |
 | YOLO11 Small / 960 | 87,3% | 88,6% | 2,8 | 50,5 ms | 89,2 KB |
 
-**Interpretarea corectă:** Small a urmărit mingea mai des pe aceste imagini, dar a cerut mai mult timp de inferență și mai multe date transmise. Procentul de cadre urmărite **nu este „acuratețe” sau „recall”**: nu avem chenare etichetate independent și un set util de imagini fără minge. Rezultatul nu include camera iPhone în direct, Wi-Fi sau latența AirPods. Detaliile și comenzile de repetare sunt în [README — Tests](../README.md#tests).
+**Interpretarea corectă:** Small a urmărit mingea mai des pe aceste imagini, dar a cerut mai mult timp de inferență și mai multe date transmise. Procentul de cadre urmărite **nu este „acuratețe” sau „recall”**: nu avem chenare etichetate independent și un set util de imagini fără minge. Rezultatul nu include camera iPhone în direct, Wi-Fi sau latența AirPods. Detaliile și comenzile de repetare sunt în [ghidul de testare](TESTING.md#tests).
 
 ## 7. Greșeli, diagnostic și ce am învățat
 
