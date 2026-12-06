@@ -11,6 +11,7 @@
 | Dacă aveți... | Deschideți | Ce vedeți |
 | --- | --- | --- |
 | 1 minut | [Prezentarea tehnică PDF](output/pdf/blindkick-full-technical-presentation.pdf) | Problema, arhitectura, datele măsurate și limitele. |
+| Pregătiți demonstrația | [Ghidul demo de 3 minute și Q&A](docs/DEMO_RO.md) | Verificare automată, probă pe iPhone, traseul prezentării și răspunsuri scurte. |
 | 5 minute | [Turul codului și explicația sistemului](docs/ARCHITECTURE_RO.md) | Diagramă, traseul unui cadru, algoritmi, sunet, teste și greșeli corectate. |
 | Timp de rulat proiectul | [Pornire locală](#run) și [testare](#tests) | Aplicația pe laptop și comenzile pentru testele automate. |
 | Timp de verificat deciziile | [ROADMAP.md](ROADMAP.md) și [rezultatele măsurate](#tests) | Ce este implementat, ce este încă de verificat și compromisul dintre modele. |
@@ -36,6 +37,7 @@ Simularea funcționează fără cameră sau model. Interfața oferă **Simulatio
 ## Ghidurile detaliate
 
 - [Arhitectura explicată de la început la sfârșit](docs/ARCHITECTURE_RO.md) — pentru a înțelege codul și a-l prezenta.
+- [Ghidul demonstrației tehnice](docs/DEMO_RO.md) — preflight, pași pe iPhone, discursul de trei minute și întrebări.
 - [ROADMAP.md](ROADMAP.md) — stadiul fiecărei funcții și verificările manuale rămase.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — cum lucrează colegii pe ramuri și primesc atribuirea corectă pe GitHub.
 - Ghiduri complete: [rulare și iPhone prin HTTPS](docs/RUNNING.md), [teste și diagnostic](docs/TESTING.md), [găzduire și confidențialitate](docs/DEPLOYMENT.md).
