@@ -56,4 +56,4 @@ La ultima rulare au trecut **50 teste Python și 49 JavaScript**. Pe 369 de cadr
 
 ## Stadiu și limite
 
-Codul pentru simulare, detecție, urmărire, audio și statistici este implementat și testat automat. Rămân de verificat detecția, direcția percepută în AirPods și oprirea ghidării pe iPhone, cu minge fizică și ambii markeri montați pe poartă. Cadrele brute sunt procesate în memorie și nu sunt salvate implicit. Configurația de găzduire cloud nu este validată ca serviciu public; [detaliile de confidențialitate și deployment](docs/DEPLOYMENT.md) explică diferența dintre serverul local și cel găzduit.
+Codul pentru simulare, detecție, urmărire, audio și statistici este implementat și testat automat. Rămân de verificat detecția, direcția percepută în AirPods și oprirea ghidării pe iPhone, cu minge fizică și ambii markeri montați pe poartă. Cadrele brute sunt procesate în memorie și nu sunt salvate implicit. Configurația de găzduire cloud nu este validată ca serviciu public.

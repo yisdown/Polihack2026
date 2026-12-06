@@ -64,7 +64,7 @@ blindkick-ai/
 │           └── analytics.js    afișarea sesiunilor
 ├── scripts/                    HTTPS, markeri, diagnostic, măsurători
 ├── tests/                      teste Python și JavaScript
-├── docs/                       arhitectură, rulare, testare, găzduire
+├── docs/                       arhitectură, rulare, testare
 └── README.md                   prezentarea publică a proiectului
 ```
 
