@@ -4,7 +4,7 @@ Stadiul previzualizării Vercel și limitele procesării datelor. [Înapoi la pr
 
 ## Vercel preview deployment
 
-This repository includes a Vercel FastAPI configuration for a **technical preview** of live detection. The deployment has not been verified on Vercel yet. Import `https://github.com/yisdown/Polihack2026` in Vercel and leave **Root Directory** at the repository root (`.`). The local `blindkick-ai` folder is itself that Git repository. Leave the framework detected as FastAPI and use the repository's build command. Enable Fluid Compute and confirm that the project is eligible for **Large Functions**: the installed YOLO/PyTorch dependencies exceed the standard Python function size limit. The build downloads the default `yolo11n.pt` weights; no model weights or API key are committed. The Vercel Python runtime defaults to Python 3.12, while the local instructions below use 3.11.
+A Vercel deployment was explored as a **technical preview** of live detection but has not been verified. Deployment settings are maintained separately from this public repository. Hosting live inference requires checking function size, WebSocket behavior, model availability, persistent session storage and device performance. No model weights or API key are committed.
 
 Before sharing the preview link, enable Vercel Deployment Protection for the project and invite only your team. The app has no user accounts or per-user authorization. Keep any Roboflow key out of Git; this preview uses the default YOLO backend. On the deployment, check `/api/health` for `"live_vision": true`, then test the HTTPS page, WSS camera connection, fresh ball and marker detections, audio direction, and Stop assistance on an iPhone with a coach or guide. A successful build alone does not establish live detection performance.
 
@@ -16,4 +16,4 @@ Simulation captures no images. In the local setup, live vision sends JPEG frames
 
 Ultralytics YOLO and its model weights have licensing terms that must be checked before commercial distribution. FastAPI and Uvicorn license information is available from their package metadata. The YOLO weights are downloaded locally at first launch and are not committed.
 
-See [ROADMAP.md](../ROADMAP.md) for milestones and [AGENTS.md](../AGENTS.md) for project rules.
+See [architecture](ARCHITECTURE_RO.md), [running](RUNNING.md), and [testing](TESTING.md) for the current technical status.

@@ -8,3 +8,12 @@ data/*.sqlite3*
 .DS_Store
 .env
 certs/
+
+# Team-only documents and local deployment settings
+AGENTS.md
+CONTRIBUTING.md
+ROADMAP.md
+vercel.json
+docs/DEMO_RO.md
+output/pdf/blindkick-technical-presenter-notes.md
+scripts/build_full_presentation.py

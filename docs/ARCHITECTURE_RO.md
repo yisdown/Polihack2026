@@ -1,6 +1,6 @@
 # BlindKick AI — ghidul tehnic al întregului sistem
 
-Acest document este pentru două situații: un jurat care vrea să găsească repede codul relevant și un membru al echipei care vrea să înțeleagă sistemul suficient de bine ca să îl explice. Începem cu ideea, apoi urmărim un singur cadru de la cameră până la sunet. Numele de clase, fișiere și câmpuri JSON rămân în engleză deoarece așa apar în cod.
+Acest document explică arhitectura și traseul unui cadru de la cameră până la sunet. Numele de clase, fișiere și câmpuri JSON rămân în engleză deoarece așa apar în cod.
 
 ## 1. Ideea în 30 de secunde
 
@@ -65,9 +65,7 @@ blindkick-ai/
 ├── scripts/                    HTTPS, markeri, diagnostic, măsurători
 ├── tests/                      teste Python și JavaScript
 ├── docs/                       arhitectură, rulare, testare, găzduire
-├── CONTRIBUTING.md             fluxul de lucru al echipei
-├── ROADMAP.md                  stadiul funcțiilor și verificările rămase
-└── README.md                   intrarea rapidă pentru jurați
+└── README.md                   prezentarea publică a proiectului
 ```
 
 **Traseu rapid prin cod:** deschideți întâi [interfața](../app/static/index.html), apoi [bucla live](../app/static/js/live.js), [ruta WebSocket](../app/main.py), [procesorul](../app/vision/processor.py) și [motorul audio](../app/static/js/audio.js). Comportamentul fiecărei părți se poate verifica în [teste](../tests/).
@@ -225,10 +223,4 @@ La ultima rulare completă documentată au trecut **50 de teste Python și 49 Ja
 
 Local, iPhone trimite JPEG-urile prin WSS către Mac, unde sunt procesate în memorie. SQLite reține doar metadate. Certificatul local este necesar pentru camera Safari; cheia privată și fișierele modelului nu se pun în Git.
 
-[Configurația Vercel](../vercel.json) este pentru **previzualizare tehnică** și nu este validată ca serviciu public. O găzduire cloud ar trimite imaginile în afara telefonului și ar necesita informare clară, protejarea accesului, testarea conexiunii WebSocket și stocare persistentă pentru sesiuni. SQLite în `/tmp` nu este durabil pe Vercel. Nu prezentăm această configurație drept produs gata de lansare.
-
-## 10. Cum explicăm sistemul unui jurat în două minute
-
-> „BlindKick ia imagini JPEG din camera telefonului și trimite un singur cadru la un moment dat către FastAPI. YOLO găsește candidați pentru minge, iar OpenCV citește doi markeri ArUco pentru poartă. Un modul de urmărire verifică scorul, potrivirea cu ținta anterioară și vechimea observației. Transformăm coordonata orizontală din imagine într-o poziție stereo: stânga, centru sau dreapta. Navigatorul produce două sunete distincte pentru minge și poartă; în Asistență la țintire ele alternează. Dacă rezultatul depășește 500 ms sau se pierde camera, ghidarea direcțională se oprește. Am testat componentele automat și am comparat două modele pe 369 de cadre, dar mai avem de făcut evaluarea etichetată și testul complet pe iPhone cu AirPods. Este un prototip de antrenament supravegheat, nu un sistem de navigație sau o garanție de șut sigur.”
-
-Pentru prezentarea cronometrată de trei minute și întrebări, folosiți [PDF-ul](../output/pdf/blindkick-full-technical-presentation.pdf) și [notițele](../output/pdf/blindkick-technical-presenter-notes.md).
+O configurație Vercel locală a fost folosită pentru **previzualizare tehnică** și nu este validată ca serviciu public. O găzduire cloud ar trimite imaginile în afara telefonului și ar necesita informare clară, protejarea accesului, testarea conexiunii WebSocket și stocare persistentă pentru sesiuni. SQLite în `/tmp` nu este durabil pe Vercel. Nu prezentăm această configurație drept produs gata de lansare.
